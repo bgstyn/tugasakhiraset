@@ -32,12 +32,12 @@ class MaintenanceTicket extends Model
                 $dateStr = date('Ymd');
                 $todayCount = static::whereDate('created_at', today())->count();
                 $seq = str_pad($todayCount + 1, 4, '0', STR_PAD_LEFT);
-                $number = 'TKT-' . $dateStr . '-' . $seq;
+                $number = 'TKT-'.$dateStr.'-'.$seq;
 
                 while (static::where('ticket_number', $number)->exists()) {
                     $todayCount++;
                     $seq = str_pad($todayCount + 1, 4, '0', STR_PAD_LEFT);
-                    $number = 'TKT-' . $dateStr . '-' . $seq;
+                    $number = 'TKT-'.$dateStr.'-'.$seq;
                 }
 
                 $ticket->ticket_number = $number;
@@ -63,19 +63,11 @@ class MaintenanceTicket extends Model
 
         static::updated(function ($ticket) {
             if ($ticket->isDirty('status')) {
-                $staff = session('staff_it') ?? [
-                    'name' => 'System',
-                    'position' => 'System Observer',
-                    'location' => 'System',
-                ];
-
                 AssetHistory::create([
                     'asset_id' => $ticket->asset_id,
                     'asset_name' => $ticket->asset->name,
                     'action' => 'ticket_status_change',
-                    'changed_by_name' => $staff['name'],
-                    'changed_by_position' => $staff['position'],
-                    'changed_by_location' => $staff['location'] ?? 'E310',
+                    ...AssetHistory::currentActor(),
                     'old_values' => ['ticket_status' => $ticket->getOriginal('status')],
                     'new_values' => [
                         'ticket_number' => $ticket->ticket_number,
@@ -104,5 +96,10 @@ class MaintenanceTicket extends Model
     public function comments(): HasMany
     {
         return $this->hasMany(TicketComment::class, 'ticket_id');
+    }
+
+    public function maintenanceLogs(): HasMany
+    {
+        return $this->hasMany(MaintenanceLog::class, 'ticket_id');
     }
 }

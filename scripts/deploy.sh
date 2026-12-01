@@ -19,12 +19,21 @@ fi
 echo '[1/7] Prepare writable Laravel directories'
 sudo mkdir -p storage/logs storage/framework/{cache,sessions,views} storage/app/public/tickets bootstrap/cache
 sudo chown -R "$USER:$USER" storage bootstrap/cache
-sudo chmod -R 775 storage bootstrap/cache
+set_writable_permissions() {
+    # Keep existing private snapshots private throughout deployment, including failures.
+    sudo find storage -path storage/app/private/schema-backups -prune -o -exec chmod 775 {} +
+    sudo chmod -R 775 bootstrap/cache
+}
+set_writable_permissions
 touch storage/logs/laravel.log
 chmod 664 storage/logs/laravel.log
 restore_permissions() {
     sudo chown -R www-data:www-data storage bootstrap/cache
-    sudo chmod -R 775 storage bootstrap/cache
+    set_writable_permissions
+    if [ -d storage/app/private/schema-backups ]; then
+        sudo find storage/app/private/schema-backups -type d -exec chmod 700 {} +
+        sudo find storage/app/private/schema-backups -type f -exec chmod 600 {} +
+    fi
 }
 trap restore_permissions EXIT
 
@@ -61,6 +70,13 @@ if [ "$ready" != true ]; then
 fi
 
 echo '[5/7] Run migrations and cache Laravel'
+php -r '
+    require "vendor/autoload.php";
+    $app = require "bootstrap/app.php";
+    $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+    $backup = require "scripts/backup-approval-schema.php";
+    $backup($app);
+'
 php artisan migrate --force
 php artisan storage:link
 php artisan config:cache

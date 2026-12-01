@@ -6,6 +6,7 @@ use App\Models\Asset;
 use App\Models\AssetHistory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -116,17 +117,39 @@ class RfidEventReceiptTest extends TestCase
 
     public function test_failed_transaction_can_retry_with_the_same_key(): void
     {
-        $asset = $this->asset(['status' => 'write_off']);
+        $asset = $this->asset(['status' => 'standby']);
         $headers = $this->headers();
         $payload = ['asset_id' => $asset->asset_id, 'status' => 'digunakan'];
+        $fail = true;
+        Event::listen('eloquent.creating: '.AssetHistory::class, function () use (&$fail) {
+            if ($fail) {
+                throw new \RuntimeException('Simulated temporary audit failure');
+            }
+        });
 
         $this->postJson(route('api.rfid.scan'), $payload, $headers)->assertInternalServerError();
         $this->assertDatabaseCount('rfid_event_receipts', 0);
         $this->assertDatabaseCount('asset_histories', 0);
+        $this->assertSame('standby', $asset->fresh()->status);
 
-        Asset::whereKey($asset->id)->update(['status' => 'standby']);
+        $fail = false;
         $this->postJson(route('api.rfid.scan'), $payload, $headers)->assertOk();
         $this->assertDatabaseCount('rfid_event_receipts', 1);
+    }
+
+    public function test_write_off_change_is_a_permanent_api_rejection_and_lookup_still_works(): void
+    {
+        $asset = $this->asset(['status' => 'write_off']);
+        $headers = $this->headers();
+        $payload = ['asset_id' => $asset->asset_id, 'status' => 'rusak', 'room' => 'Belum boleh berubah'];
+        $first = $this->postJson(route('api.rfid.scan'), $payload, $headers)
+            ->assertConflict()->assertJsonPath('success', false)->assertJsonPath('code', 'ASSET_WRITE_OFF');
+        $this->postJson(route('api.rfid.scan'), $payload, $headers)->assertConflict()->assertExactJson($first->json());
+        $this->assertSame('write_off', $asset->fresh()->status);
+        $this->assertNotSame('Belum boleh berubah', $asset->fresh()->room);
+        $this->assertDatabaseCount('asset_histories', 0);
+        $this->postJson(route('api.rfid.scan'), ['asset_id' => $asset->asset_id], $this->headers())
+            ->assertOk()->assertJsonPath('success', true)->assertJsonPath('data.status', 'write_off');
     }
 
     public function test_existing_client_can_authenticate_with_the_configured_token(): void

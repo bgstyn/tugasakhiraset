@@ -4,13 +4,18 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\HasMany;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Validation\ValidationException;
 
 class Asset extends Model
 {
     use HasFactory;
+
+    public const STATUS_LABELS = [
+        'standby' => 'Standby', 'digunakan' => 'Digunakan', 'maintenance' => 'Dalam perbaikan',
+        'rusak' => 'Rusak', 'fraud' => 'Hilang / investigasi', 'write_off' => 'Write Off',
+    ];
 
     protected $fillable = [
         'name',
@@ -39,31 +44,31 @@ class Asset extends Model
         static::saving(function ($asset) {
             if (empty($asset->asset_id)) {
                 $year = $asset->year ?? date('Y');
-                $prefix = "TIPNP-" . $year;
-                
+                $prefix = 'TIPNP-'.$year;
+
                 // Retrieve the latest sequence for the given year
-                $latestAsset = self::where('asset_id', 'like', $prefix . '-%')
+                $latestAsset = self::where('asset_id', 'like', $prefix.'-%')
                     ->orderBy('asset_id', 'desc')
                     ->first();
-                
+
                 $nextNum = 1;
                 if ($latestAsset && preg_match('/-(\d+)$/', $latestAsset->asset_id, $matches)) {
-                    $nextNum = (int)$matches[1] + 1;
+                    $nextNum = (int) $matches[1] + 1;
                 }
-                
-                $code = $prefix . '-' . str_pad($nextNum, 4, '0', STR_PAD_LEFT);
+
+                $code = $prefix.'-'.str_pad($nextNum, 4, '0', STR_PAD_LEFT);
                 while (self::where('asset_id', $code)->exists()) {
                     $nextNum++;
-                    $code = $prefix . '-' . str_pad($nextNum, 4, '0', STR_PAD_LEFT);
+                    $code = $prefix.'-'.str_pad($nextNum, 4, '0', STR_PAD_LEFT);
                 }
-                
+
                 $asset->asset_id = $code;
             }
         });
 
         static::updating(function ($asset) {
-            if ($asset->getOriginal('status') === 'write_off' && $asset->isDirty('status')) {
-                throw new \Exception("Aset yang sudah Write Off tidak dapat diubah statusnya kembali.");
+            if ($asset->isDirty('status')) {
+                $asset->validateStatusTransition($asset->status);
             }
 
             if ($asset->isDirty('status')) {
@@ -84,12 +89,6 @@ class Asset extends Model
                 }
             }
 
-            $staff = session('staff_it') ?? [
-                'name' => 'System',
-                'position' => 'System Observer',
-                'location' => 'System',
-            ];
-
             $dirty = $asset->getDirty();
             $loggedActions = [];
             foreach ($dirty as $field => $newValue) {
@@ -109,14 +108,12 @@ class Asset extends Model
                     $action = 'rfid_change';
                 }
 
-                if ($action && !in_array($action, $loggedActions)) {
+                if ($action && ! in_array($action, $loggedActions)) {
                     AssetHistory::create([
                         'asset_id' => $asset->id,
                         'asset_name' => $asset->name,
                         'action' => $action,
-                        'changed_by_name' => $staff['name'],
-                        'changed_by_position' => $staff['position'],
-                        'changed_by_location' => $staff['location'] ?? 'E310',
+                        ...AssetHistory::currentActor(),
                         'old_values' => [$field => $oldValue],
                         'new_values' => [$field => $newValue],
                     ]);
@@ -127,9 +124,24 @@ class Asset extends Model
 
         static::deleting(function ($asset) {
             if ($asset->status === 'write_off') {
-                throw new \Exception("Aset dengan status Write Off bersifat arsip permanen dan tidak boleh dihapus.");
+                throw new \Exception('Aset dengan status Write Off bersifat arsip permanen dan tidak boleh dihapus.');
             }
         });
+    }
+
+    public function validateStatusTransition(string $status): void
+    {
+        if ($this->getOriginal('status') === 'write_off' && $status !== 'write_off' && ! auth()->user()?->isAdmin()) {
+            throw ValidationException::withMessages([
+                'status' => 'Perubahan status Write Off oleh staf harus diajukan untuk persetujuan Administrator.',
+            ]);
+        }
+    }
+
+    public function requiresStatusApproval(string $status): bool
+    {
+        return ! auth()->user()?->isAdmin() && $status !== $this->status
+            && ($this->status === 'write_off' || in_array($status, ['fraud', 'write_off'], true));
     }
 
     public function publicQrUrl(): string
@@ -173,7 +185,7 @@ class Asset extends Model
     public function bundles(): BelongsToMany
     {
         return $this->belongsToMany(AssetBundle::class, 'asset_bundle_items')
-                    ->withTimestamps();
+            ->withTimestamps();
     }
 
     /**
@@ -182,5 +194,10 @@ class Asset extends Model
     public function tickets(): HasMany
     {
         return $this->hasMany(MaintenanceTicket::class, 'asset_id');
+    }
+
+    public function maintenanceLogs(): HasMany
+    {
+        return $this->hasMany(MaintenanceLog::class);
     }
 }

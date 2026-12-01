@@ -10,7 +10,7 @@
     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
             <h1 class="text-xl font-bold text-white">Persetujuan & Permohonan Aset</h1>
-            <p class="text-slate-400 text-sm mt-0.5">Kelola persetujuan perubahan status Fraud, Write Off, dan Permohonan Replacement Aset.</p>
+            <p class="text-slate-400 text-sm mt-0.5">Kelola pengajuan Fraud, Write Off, perubahan status arsip, dan penggantian aset.</p>
         </div>
         @if($pendingCount > 0)
             <span class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-amber-950 border border-amber-500/25 text-amber-300 text-sm font-semibold">
@@ -66,7 +66,9 @@
                                     @endif
                                 </td>
                                 <td class="px-5 py-4">
-                                    @if($approval->type === 'fraud')
+                                    @if($approval->requested_status)
+                                        <span class="text-sm font-semibold text-slate-200">{{ $approval->type_label }}</span>
+                                    @elseif($approval->type === 'fraud')
                                         <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-rose-950 border border-rose-500/20 text-rose-455">🔴 Fraud</span>
                                     @else
                                         <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-slate-700 border border-slate-600/30 text-slate-300">⚫ Write Off</span>
@@ -89,10 +91,10 @@
                                     <button onclick="openDetailModal({{ $approval->id }})" class="text-indigo-400 hover:text-indigo-300 transition cursor-pointer font-semibold">Detail</button>
                                     @if($approval->status === 'pending')
                                         <span class="text-slate-800">|</span>
-                                        <button onclick="openApproveModal({{ $approval->id }}, '{{ addslashes($approval->asset_name) }}', '{{ $approval->type_label }}')"
+                                        <button onclick="openApproveModal({{ $approval->id }}, @js($approval->asset_name), @js($approval->type_label))"
                                             class="text-emerald-450 hover:text-emerald-350 transition cursor-pointer font-semibold">Setujui</button>
                                         <span class="text-slate-800">|</span>
-                                        <button onclick="openRejectModal({{ $approval->id }}, '{{ addslashes($approval->asset_name) }}', '{{ $approval->type_label }}')"
+                                        <button onclick="openRejectModal({{ $approval->id }}, @js($approval->asset_name), @js($approval->type_label))"
                                             class="text-rose-450 hover:text-rose-350 transition cursor-pointer font-semibold">Tolak</button>
                                     @endif
                                 </td>
@@ -339,11 +341,18 @@ const replacementsData = @json($replacements->items());
 const approveBaseUrl = "{{ url('/admin/approvals') }}";
 const replacementBaseUrl = "{{ url('/admin/replacements') }}";
 
+function escapeApprovalText(value) {
+    const node = document.createElement('span');
+    node.textContent = value ?? '';
+    return node.innerHTML;
+}
+
 function openDetailModal(id) {
     const approval = approvalsData.find(a => a.id === id);
     if (!approval) return;
 
-    const typeLabel = approval.type === 'fraud' ? '🔴 Fraud' : '⚫ Write Off';
+    const statusLabels = {standby: 'Standby', digunakan: 'Digunakan', maintenance: 'Dalam perbaikan', rusak: 'Rusak', fraud: 'Hilang / investigasi'};
+    const typeLabel = approval.requested_status ? 'Perubahan Write Off ke ' + (statusLabels[approval.requested_status] || 'status lain') : (approval.type === 'fraud' ? 'Fraud' : 'Write Off');
     const statusBadge = {
         pending: '<span class="px-2 py-0.5 rounded bg-amber-950 border border-amber-500/25 text-amber-300 text-xs">🟡 Menunggu</span>',
         approved: '<span class="px-2 py-0.5 rounded bg-emerald-950 border border-emerald-500/25 text-emerald-300 text-xs">✅ Disetujui</span>',
@@ -353,7 +362,7 @@ function openDetailModal(id) {
     let docHtml = '<span class="text-slate-550 italic">Tidak ada dokumen</span>';
     if (approval.document_path) {
         const url = '/storage/' + approval.document_path;
-        const isImage = /\.(jpg|jpeg|png)$/i.test(approval.document_path);
+        const isImage = /\.(jpg|jpeg|png|webp)$/i.test(approval.document_path);
         if (isImage) {
             docHtml = `<a href="${url}" target="_blank"><img src="${url}" class="max-h-48 rounded-lg border border-slate-700 object-contain" alt="Dokumen Pengajuan"></a>`;
         } else {
@@ -366,22 +375,22 @@ function openDetailModal(id) {
 
     let resultHtml = '';
     if (approval.status === 'approved') {
-        resultHtml = `<div class="p-3 rounded-xl bg-emerald-950 border border-emerald-500/15"><span class="text-xs text-slate-500">Disetujui oleh</span><div class="text-emerald-300 font-semibold mt-0.5">${approval.approved_by}</div><div class="text-xs text-slate-500 mt-0.5">${approval.approved_at ? new Date(approval.approved_at).toLocaleString('id-ID') : '-'}</div></div>`;
+        resultHtml = `<div class="p-3 rounded-xl bg-emerald-950 border border-emerald-500/15"><span class="text-xs text-slate-500">Disetujui oleh</span><div class="text-emerald-300 font-semibold mt-0.5">${escapeApprovalText(approval.approved_by)}</div><div class="text-xs text-slate-500 mt-0.5">${approval.approved_at ? new Date(approval.approved_at).toLocaleString('id-ID') : '-'}</div></div>`;
     } else if (approval.status === 'rejected') {
-        resultHtml = `<div class="p-3 rounded-xl bg-rose-950 border border-rose-500/15"><span class="text-xs text-slate-500">Ditolak oleh</span><div class="text-rose-300 font-semibold mt-0.5">${approval.rejected_by}</div><div class="text-xs text-slate-500 mt-0.5">${approval.rejected_at ? new Date(approval.rejected_at).toLocaleString('id-ID') : '-'}</div><div class="mt-2 text-slate-300 text-xs bg-slate-800 p-2 rounded-lg">${approval.rejection_reason}</div></div>`;
+        resultHtml = `<div class="p-3 rounded-xl bg-rose-950 border border-rose-500/15"><span class="text-xs text-slate-500">Ditolak oleh</span><div class="text-rose-300 font-semibold mt-0.5">${escapeApprovalText(approval.rejected_by)}</div><div class="text-xs text-slate-500 mt-0.5">${approval.rejected_at ? new Date(approval.rejected_at).toLocaleString('id-ID') : '-'}</div><div class="mt-2 text-slate-300 text-xs bg-slate-800 p-2 rounded-lg">${escapeApprovalText(approval.rejection_reason)}</div></div>`;
     }
 
     document.getElementById('detailModalBody').innerHTML = `
         <div class="grid grid-cols-2 gap-4">
-            <div><span class="text-xs text-slate-500 uppercase tracking-wider">Aset</span><div class="mt-1 font-semibold text-white">${approval.asset_name}</div></div>
+            <div><span class="text-xs text-slate-500 uppercase tracking-wider">Aset</span><div class="mt-1 font-semibold text-white">${escapeApprovalText(approval.asset_name)}</div></div>
             <div><span class="text-xs text-slate-500 uppercase tracking-wider">Jenis</span><div class="mt-1">${typeLabel}</div></div>
-            <div><span class="text-xs text-slate-500 uppercase tracking-wider">Pengaju</span><div class="mt-1 text-slate-200">${approval.requested_by_name}</div><div class="text-xs text-slate-500">${approval.requested_by_position}</div></div>
+            <div><span class="text-xs text-slate-500 uppercase tracking-wider">Pengaju</span><div class="mt-1 text-slate-200">${escapeApprovalText(approval.requested_by_name)}</div><div class="text-xs text-slate-500">${escapeApprovalText(approval.requested_by_position)}</div></div>
             <div><span class="text-xs text-slate-500 uppercase tracking-wider">Tanggal</span><div class="mt-1 text-slate-200 text-xs">${new Date(approval.created_at).toLocaleString('id-ID')}</div></div>
             <div><span class="text-xs text-slate-500 uppercase tracking-wider">Status</span><div class="mt-1">${statusBadge}</div></div>
-            <div><span class="text-xs text-slate-500 uppercase tracking-wider">Status Sebelumnya</span><div class="mt-1 text-slate-400 text-xs font-mono">${approval.previous_status}</div></div>
+            <div><span class="text-xs text-slate-500 uppercase tracking-wider">Status Sebelumnya</span><div class="mt-1 text-slate-400 text-xs font-mono">${escapeApprovalText(approval.previous_status)}</div></div>
         </div>
-        <div><span class="text-xs text-slate-500 uppercase tracking-wider">Alasan Pengajuan</span><div class="mt-1.5 p-3 bg-slate-800 rounded-xl text-slate-300 text-sm leading-relaxed">${approval.reason}</div></div>
-        ${approval.notes ? `<div><span class="text-xs text-slate-500 uppercase tracking-wider">Catatan Tambahan</span><div class="mt-1.5 p-3 bg-slate-800 rounded-xl text-slate-400 text-sm">${approval.notes}</div></div>` : ''}
+        <div><span class="text-xs text-slate-500 uppercase tracking-wider">Alasan Pengajuan</span><div class="mt-1.5 p-3 bg-slate-800 rounded-xl text-slate-300 text-sm leading-relaxed">${escapeApprovalText(approval.reason)}</div></div>
+        ${approval.notes ? `<div><span class="text-xs text-slate-500 uppercase tracking-wider">Catatan Tambahan</span><div class="mt-1.5 p-3 bg-slate-800 rounded-xl text-slate-400 text-sm">${escapeApprovalText(approval.notes)}</div></div>` : ''}
         <div><span class="text-xs text-slate-500 uppercase tracking-wider">Dokumen Surat</span><div class="mt-1.5">${docHtml}</div></div>
         ${resultHtml ? `<div>${resultHtml}</div>` : ''}
     `;

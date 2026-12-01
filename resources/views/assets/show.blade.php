@@ -308,6 +308,12 @@
                 </div>
 
                 <!-- Fields Grid -->
+                @if($asset->photo)
+                    <figure class="mb-6">
+                        <img src="{{ asset($asset->photo) }}" alt="Foto {{ $asset->name }}" class="max-h-72 w-full object-contain rounded border border-slate-800 bg-slate-950" loading="lazy">
+                        <figcaption class="text-xs text-slate-400 mt-2">Foto aset</figcaption>
+                    </figure>
+                @endif
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-6 text-sm">
                     <div>
                         <span class="block text-slate-500 text-xs font-semibold uppercase tracking-wider mb-1">User Saat Ini</span>
@@ -419,8 +425,10 @@
                 @endif
             </div>
 
+            @include('maintenance.notes')
+
             {{-- Quick Status Update Card --}}
-            <div id="quick-status-update" class="bg-slate-900 border border-slate-800/80 rounded-2xl p-5 md:p-6 shadow-none transition duration-300">
+            <div id="quick-status-update" class="ops-surface border border-slate-800/80 rounded-2xl p-5 md:p-6 shadow-none transition duration-300">
                 <h4 class="font-bold text-white text-base mb-1 flex items-center gap-2">
                     <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-indigo-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 1121.21 8H18.2" />
@@ -428,13 +436,19 @@
                     Perbarui Status Aset
                 </h4>
 
-                @php $isPendingApproval = in_array($asset->status, ['pending_fraud_approval','pending_write_off_approval']); @endphp
+                @php
+                    $pendingStatusApproval = $approvals->firstWhere('status', 'pending');
+                    $isPendingApproval = $pendingStatusApproval || in_array($asset->status, ['pending_fraud_approval','pending_write_off_approval']);
+                @endphp
 
                 @if($isPendingApproval)
                     {{-- Locked: Pending Approval --}}
                     <div class="mt-4 p-4 rounded-xl bg-amber-950 border border-amber-500/20 text-center">
                         <div class="text-amber-300 font-semibold text-sm mb-1">⏳ Menunggu Persetujuan Administrator</div>
                         <p class="text-xs text-slate-400">Status tidak dapat diubah selama pengajuan masih pending.</p>
+                        @if($pendingStatusApproval?->requested_status)
+                            <p class="text-sm text-slate-300 mt-2">Write Off → {{ \App\Models\Asset::STATUS_LABELS[$pendingStatusApproval->requested_status] ?? $pendingStatusApproval->requested_status }}</p>
+                        @endif
                         @if(Auth::user()->isAdmin())
                             <a href="{{ route('admin.approvals.index') }}" class="inline-flex items-center gap-1.5 mt-3 px-4 py-2 bg-amber-950 hover:bg-amber-950 border border-amber-500/25 text-amber-300 rounded-xl text-xs font-semibold transition">
                                 Lihat Pengajuan →
@@ -452,6 +466,12 @@
                     <form action="{{ route('assets.updateStatus', $asset->id) }}" method="POST" id="statusUpdateForm">
                         @csrf
                         @method('PATCH')
+                        @if($asset->status === 'write_off' && !Auth::user()->isAdmin())
+                            <p class="text-sm text-slate-400 mb-3">Ajukan status tujuan. Aset tetap Write Off sampai Administrator menyetujui.</p>
+                            <label for="status_reason" class="block text-sm text-slate-300 mb-2">Alasan perubahan status</label>
+                            <textarea id="status_reason" name="status_reason" required minlength="10" maxlength="1000" rows="3" class="w-full px-3 py-2 mb-3 bg-slate-950 border border-slate-800 rounded-xl text-white">{{ old('status_reason') }}</textarea>
+                            @error('status_reason') <p class="ops-field-error">{{ $message }}</p> @enderror
+                        @endif
                         <div class="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                             @foreach([
                                 'standby'   => ['label' => 'Standby',        'color' => 'hover:border-emerald-600/50', 'dot' => 'bg-emerald-400'],
@@ -462,7 +482,7 @@
                                 'write_off' => ['label' => 'Write Off',       'color' => 'hover:border-slate-600/50',  'dot' => 'bg-slate-400'],
                             ] as $val => $cfg)
                                 @php
-                                    $requiresApproval = in_array($val, ['fraud','write_off']) && !Auth::user()->isAdmin();
+                                    $requiresApproval = $asset->status !== 'write_off' && in_array($val, ['fraud','write_off']) && !Auth::user()->isAdmin();
                                 @endphp
                                 @if($requiresApproval)
                                     {{-- Button triggers approval modal instead of direct form submit --}}
@@ -475,14 +495,16 @@
                                     </button>
                                 @else
                                     <button type="submit" name="status" value="{{ $val }}"
+                                        @disabled($asset->status === 'write_off' && $val === 'write_off' && !Auth::user()->isAdmin())
                                         class="py-2.5 px-3 border rounded-xl text-xs font-medium cursor-pointer transition text-center flex flex-col justify-center items-center gap-1.5
                                         {{ $asset->status == $val ? 'bg-indigo-600 border-indigo-500 text-white shadow-none' : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200 ' . $cfg['color'] }}">
-                                        {{ $cfg['label'] }}
+                                        {{ $asset->status === 'write_off' && $val !== 'write_off' && !Auth::user()->isAdmin() ? 'Ajukan '.$cfg['label'] : $cfg['label'] }}
                                     </button>
                                 @endif
                             @endforeach
                         </div>
                     </form>
+                    @error('status') <p class="ops-field-error mt-2">{{ $message }}</p> @enderror
                 @endif
             </div>
 
@@ -710,6 +732,7 @@
                 @csrf
                 <input type="hidden" name="asset_id" value="{{ $asset->id }}">
                 <input type="hidden" name="type" id="approvalType" value="">
+                <input type="hidden" name="_form" value="asset_approval">
 
                 {{-- Asset Info --}}
                 <div class="p-3 rounded-xl bg-slate-800 border border-slate-700/50 flex items-center gap-3">
@@ -735,14 +758,15 @@
                     </label>
                     <textarea id="approval_reason" name="reason" rows="3" required minlength="10" maxlength="1000"
                         class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-slate-200 text-sm placeholder-slate-500 focus:outline-none focus:border-indigo-500/60 focus:ring-1 focus:ring-indigo-500/30 resize-none transition"
-                        placeholder="Jelaskan alasan mengapa aset ini perlu diubah statusnya..."></textarea>
+                        placeholder="Jelaskan alasan mengapa aset ini perlu diubah statusnya...">{{ old('_form') === 'asset_approval' ? old('reason') : '' }}</textarea>
+                    @error('reason') <p class="ops-field-error">{{ $message }}</p> @enderror
                 </div>
 
                 {{-- Upload Surat --}}
                 <div>
                     <label for="approval_document" class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">
                         Upload Surat Pengajuan
-                        <span class="ml-1 text-slate-500 normal-case font-normal">(PDF, JPG, PNG, maks. 5MB)</span>
+                        <span class="ml-1 text-slate-500 normal-case font-normal">(PDF, JPG, PNG, WebP, maks. 5 MB)</span>
                     </label>
                     <label for="approval_document"
                         class="flex flex-col items-center justify-center w-full h-28 border-2 border-dashed border-slate-700 hover:border-indigo-500/50 rounded-xl cursor-pointer bg-slate-800 hover:bg-slate-800 transition group">
@@ -752,9 +776,10 @@
                         </div>
                         <div id="uploadPreview" class="hidden text-xs text-indigo-300 font-medium"></div>
                         <input id="approval_document" name="document" type="file" class="hidden"
-                            accept=".pdf,.jpg,.jpeg,.png"
+                            accept=".pdf,.jpg,.jpeg,.png,.webp"
                             onchange="previewFile(this)">
                     </label>
+                    @error('document') <p class="ops-field-error">{{ $message }} Pilih kembali berkas untuk mencoba lagi.</p> @enderror
                 </div>
 
                 {{-- Catatan Tambahan --}}
@@ -764,7 +789,8 @@
                     </label>
                     <textarea id="approval_notes" name="notes" rows="2" maxlength="500"
                         class="w-full bg-slate-800 border border-slate-700 rounded-xl px-4 py-3 text-slate-200 text-sm placeholder-slate-500 focus:outline-none focus:border-indigo-500/60 focus:ring-1 focus:ring-indigo-500/30 resize-none transition"
-                        placeholder="Catatan tambahan (opsional)..."></textarea>
+                        placeholder="Catatan tambahan (opsional)...">{{ old('_form') === 'asset_approval' ? old('notes') : '' }}</textarea>
+                    @error('notes') <p class="ops-field-error">{{ $message }}</p> @enderror
                 </div>
 
                 {{-- Submit --}}
@@ -842,52 +868,57 @@
             
             <form action="{{ route('assets.maintenance.store', $asset->id) }}" method="POST" enctype="multipart/form-data">
                 @csrf
+                <input type="hidden" name="_form" value="maintenance_log">
                 <div class="space-y-4 text-left">
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div class="sm:col-span-2">
                             <label for="manual_diagnosis" class="block text-[10px] font-bold uppercase tracking-wider text-slate-350 mb-1">Diagnosa Kerusakan</label>
                             <textarea id="manual_diagnosis" name="diagnosis" required rows="2" placeholder="Masukkan diagnosis kerusakan..."
-                                class="w-full bg-slate-950 border border-slate-805 px-3 py-2.5 rounded-xl text-white text-xs outline-none focus:border-indigo-500 transition resize-none"></textarea>
+                                class="w-full bg-slate-950 border border-slate-805 px-3 py-2.5 rounded-xl text-white text-xs outline-none focus:border-indigo-500 transition resize-none">{{ old('diagnosis') }}</textarea>
                         </div>
                         <div class="sm:col-span-2">
                             <label for="manual_cause" class="block text-[10px] font-bold uppercase tracking-wider text-slate-350 mb-1">Penyebab Kerusakan</label>
                             <textarea id="manual_cause" name="cause" required rows="2" placeholder="Masukkan penyebab kerusakan..."
-                                class="w-full bg-slate-950 border border-slate-805 px-3 py-2.5 rounded-xl text-white text-xs outline-none focus:border-indigo-500 transition resize-none"></textarea>
+                                class="w-full bg-slate-950 border border-slate-805 px-3 py-2.5 rounded-xl text-white text-xs outline-none focus:border-indigo-500 transition resize-none">{{ old('cause') }}</textarea>
                         </div>
                         <div class="sm:col-span-2">
                             <label for="manual_action_taken" class="block text-[10px] font-bold uppercase tracking-wider text-slate-350 mb-1">Tindakan Perbaikan</label>
                             <textarea id="manual_action_taken" name="action_taken" required rows="2" placeholder="Masukkan tindakan perbaikan yang diambil..."
-                                class="w-full bg-slate-950 border border-slate-805 px-3 py-2.5 rounded-xl text-white text-xs outline-none focus:border-indigo-500 transition resize-none"></textarea>
+                                class="w-full bg-slate-950 border border-slate-805 px-3 py-2.5 rounded-xl text-white text-xs outline-none focus:border-indigo-500 transition resize-none">{{ old('action_taken') }}</textarea>
                         </div>
                         <div>
                             <label for="manual_spareparts" class="block text-[10px] font-bold uppercase tracking-wider text-slate-350 mb-1">Sparepart yang Digunakan</label>
                             <input type="text" id="manual_spareparts" name="spareparts" placeholder="RAM, SSD, Charger, dll." 
-                                class="w-full bg-slate-950 border border-slate-805 px-3 py-2.5 rounded-xl text-white text-xs outline-none focus:border-indigo-500 transition">
+                                class="w-full bg-slate-950 border border-slate-805 px-3 py-2.5 rounded-xl text-white text-xs outline-none focus:border-indigo-500 transition" value="{{ old('spareparts') }}">
                         </div>
                         <div>
                             <label for="manual_maintenance_date" class="block text-[10px] font-bold uppercase tracking-wider text-slate-350 mb-1">Tanggal Maintenance</label>
-                            <input type="date" id="manual_maintenance_date" name="maintenance_date" required value="{{ date('Y-m-d') }}"
+                            <input type="date" id="manual_maintenance_date" name="maintenance_date" required value="{{ old('maintenance_date', date('Y-m-d')) }}"
                                 class="w-full bg-slate-950 border border-slate-805 px-3 py-2 rounded-xl text-white text-xs outline-none focus:border-indigo-500 transition">
                         </div>
                         <div>
                             <label for="manual_photo_before" class="block text-[10px] font-bold uppercase tracking-wider text-slate-350 mb-1">Foto Sebelum (Before)</label>
-                            <input type="file" id="manual_photo_before" name="photo_before" accept="image/*"
+                            <input type="file" id="manual_photo_before" name="photo_before" accept="image/jpeg,image/png,image/webp"
                                 class="w-full bg-slate-950 border border-slate-805 px-3 py-2 rounded-xl text-slate-400 text-xs outline-none transition cursor-pointer">
+<small class="block text-slate-400 mt-1">JPEG, PNG, atau WebP; maksimal 5 MB.</small>
+@error('photo_before') <p class="ops-field-error">{{ $message }}</p> @enderror
                         </div>
                         <div>
                             <label for="manual_photo_after" class="block text-[10px] font-bold uppercase tracking-wider text-slate-350 mb-1">Foto Sesudah (After)</label>
-                            <input type="file" id="manual_photo_after" name="photo_after" accept="image/*"
+                            <input type="file" id="manual_photo_after" name="photo_after" accept="image/jpeg,image/png,image/webp"
                                 class="w-full bg-slate-950 border border-slate-805 px-3 py-2 rounded-xl text-slate-400 text-xs outline-none transition cursor-pointer">
+<small class="block text-slate-400 mt-1">JPEG, PNG, atau WebP; maksimal 5 MB.</small>
+@error('photo_after') <p class="ops-field-error">{{ $message }}</p> @enderror
                         </div>
                         <div class="sm:col-span-2">
                             <label for="manual_notes" class="block text-[10px] font-bold uppercase tracking-wider text-slate-350 mb-1">Catatan Tambahan</label>
                             <textarea id="manual_notes" name="notes" rows="2" placeholder="Catatan tambahan teknisi..."
-                                class="w-full bg-slate-950 border border-slate-805 px-3 py-2.5 rounded-xl text-white text-xs outline-none focus:border-indigo-500 transition resize-none"></textarea>
+                                class="w-full bg-slate-950 border border-slate-805 px-3 py-2.5 rounded-xl text-white text-xs outline-none focus:border-indigo-500 transition resize-none">{{ old('notes') }}</textarea>
                         </div>
                         <div class="sm:col-span-2">
                             <label class="flex items-center gap-3 p-3 bg-slate-950 border border-slate-850 rounded-xl cursor-pointer hover:bg-slate-900 transition">
                                 <input type="checkbox" name="change_status_to_standby" value="1" class="text-indigo-600 focus:ring-indigo-500 bg-slate-900 border-slate-800 h-4.5 w-4.5 rounded cursor-pointer">
-                                <span class="text-xs text-slate-300">Setel Status Aset kembali ke <strong>Standby (Siap Pakai)</strong></span>
+                                <span class="text-xs text-slate-300">{{ $asset->status === 'write_off' && !Auth::user()->isAdmin() ? 'Ajukan perubahan status menjadi Standby setelah perbaikan' : 'Setel status aset kembali ke Standby (Siap Pakai)' }}</span>
                             </label>
                         </div>
                     </div>
@@ -985,6 +1016,12 @@
         });
     @endif
 
+    @if($errors->any() && old('_form') === 'asset_approval' && in_array(old('type'), ['fraud', 'write_off'], true))
+        document.addEventListener('DOMContentLoaded', function() {
+            openApprovalModal(@js(old('type')));
+        });
+    @endif
+
     // ─── Scroll helper ───
     function scrollToElement(id) {
         const el = document.getElementById(id);
@@ -1074,6 +1111,9 @@
         });
         document.getElementById('asset-history-empty').hidden = visible > 0;
     }
+    @if($errors->any() && old('_form') === 'maintenance_log')
+        document.addEventListener('DOMContentLoaded', function () { openManualMaintenanceModal(); });
+    @endif
 </script>
 @endif
 @endsection

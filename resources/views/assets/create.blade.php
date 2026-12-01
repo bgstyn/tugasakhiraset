@@ -160,7 +160,7 @@
                 <!-- Foto Aset -->
                 <div class="md:col-span-2 lg:col-span-3">
                     <label for="photo" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-2">Foto Aset IT <span class="text-[10px] text-slate-500 font-normal">(Opsional, Maks 5MB)</span></label>
-                    <input type="file" id="photo" name="photo" accept="image/*"
+                    <input type="file" id="photo" name="photo" accept="image/jpeg,image/png,image/webp"
                         class="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl focus:border-indigo-500 text-slate-400 text-sm outline-none transition">
                 </div>
 

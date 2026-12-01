@@ -168,13 +168,23 @@
                             <span class="text-xs text-slate-400">File saat ini terunggah</span>
                         </div>
                     @endif
-                    <input type="file" id="photo" name="photo" accept="image/*"
+                    <input type="file" id="photo" name="photo" accept="image/jpeg,image/png,image/webp"
                         class="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 rounded-xl focus:border-indigo-500 text-slate-400 text-sm outline-none transition">
                 </div>
 
                 <!-- Status -->
                 <div class="md:col-span-2 lg:col-span-3">
                     <label for="status" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-2">Status Aset</label>
+                    @if($pendingStatusApproval)
+                        <input type="hidden" name="status" value="{{ $asset->status }}">
+                        <p class="text-sm text-amber-300" role="status">Pengajuan status sedang menunggu persetujuan Administrator. Data aset lainnya tetap dapat diperbarui.</p>
+                        @if($pendingStatusApproval->requested_status)
+                            <p class="text-sm text-slate-300 mt-2">Write Off → {{ \App\Models\Asset::STATUS_LABELS[$pendingStatusApproval->requested_status] ?? $pendingStatusApproval->requested_status }}</p>
+                        @endif
+                    @else
+                    @if(!auth()->user()->isAdmin())
+                        <p class="text-sm text-slate-400 mb-3">{{ $asset->status === 'write_off' ? 'Perubahan dari Write Off memerlukan persetujuan Administrator. Status tetap Write Off sampai disetujui.' : 'Perubahan ke Fraud atau Write Off memerlukan persetujuan Administrator.' }} Data selain status akan disimpan langsung.</p>
+                    @endif
                     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                         @foreach([
                             'standby' => 'Standby (Siap Pakai)',
@@ -191,6 +201,14 @@
                             </label>
                         @endforeach
                     </div>
+                    @if(!auth()->user()->isAdmin())
+                        <label for="status_reason" class="block text-sm text-slate-300 mt-4 mb-2">Alasan pengajuan status <span class="text-slate-400">(wajib jika memerlukan persetujuan)</span></label>
+                        <textarea id="status_reason" name="status_reason" rows="3" minlength="10" maxlength="1000" class="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl text-white"
+                                  @error('status_reason') aria-invalid="true" aria-describedby="status-reason-error" @enderror>{{ old('status_reason') }}</textarea>
+                        @error('status_reason') <p id="status-reason-error" class="ops-field-error">{{ $message }}</p> @enderror
+                    @endif
+                    @endif
+                    @error('status') <p class="ops-field-error">{{ $message }}</p> @enderror
                 </div>
             </div>
 

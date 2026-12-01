@@ -24,16 +24,28 @@ class MaintenanceLog extends Model
         'maintenance_date',
     ];
 
+    protected $casts = ['maintenance_date' => 'date'];
+
     protected static function boot()
     {
         parent::boot();
 
+        static::created(function ($log) {
+            AssetHistory::create([
+                'asset_id' => $log->asset_id, 'asset_name' => $log->asset->name, 'action' => 'maintenance',
+                ...AssetHistory::currentActor(), 'new_values' => $log->only([
+                    'id', 'ticket_id', 'diagnosis', 'cause', 'action_taken', 'spareparts', 'notes',
+                    'maintenance_date', 'photo_before', 'photo_after',
+                ]),
+            ]);
+        });
+
         static::updating(function ($model) {
-            throw new \Exception("Maintenance Logbook entry cannot be modified.");
+            throw new \Exception('Maintenance Logbook entry cannot be modified.');
         });
 
         static::deleting(function ($model) {
-            throw new \Exception("Maintenance Logbook entry cannot be deleted.");
+            throw new \Exception('Maintenance Logbook entry cannot be deleted.');
         });
     }
 

@@ -15,6 +15,7 @@ class AssetApproval extends Model
         'asset_name',
         'type',
         'previous_status',
+        'requested_status',
         'reason',
         'document_path',
         'notes',
@@ -39,12 +40,12 @@ class AssetApproval extends Model
 
         static::updating(function ($model) {
             if ($model->isDirty('status') && $model->getOriginal('status') !== 'pending') {
-                throw new \Exception("Approval request has already been processed.");
+                throw new \Exception('Approval request has already been processed.');
             }
         });
 
         static::deleting(function ($model) {
-            throw new \Exception("Approval request cannot be deleted.");
+            throw new \Exception('Approval request cannot be deleted.');
         });
     }
 
@@ -61,10 +62,14 @@ class AssetApproval extends Model
      */
     public function getTypeLabelAttribute(): string
     {
-        return match($this->type) {
-            'fraud'     => 'Fraud / Hilang',
+        if ($this->requested_status !== null) {
+            return 'Perubahan Write Off ke '.(Asset::STATUS_LABELS[$this->requested_status] ?? $this->requested_status);
+        }
+
+        return match ($this->type) {
+            'fraud' => 'Fraud / Hilang',
             'write_off' => 'Write Off',
-            default     => $this->type,
+            default => $this->type,
         };
     }
 
@@ -73,11 +78,11 @@ class AssetApproval extends Model
      */
     public function getStatusLabelAttribute(): string
     {
-        return match($this->status) {
-            'pending'  => 'Menunggu Persetujuan',
+        return match ($this->status) {
+            'pending' => 'Menunggu Persetujuan',
             'approved' => 'Disetujui',
             'rejected' => 'Ditolak',
-            default    => $this->status,
+            default => $this->status,
         };
     }
 }

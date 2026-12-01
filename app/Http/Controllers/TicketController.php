@@ -3,14 +3,17 @@
 namespace App\Http\Controllers;
 
 use App\Models\Asset;
+use App\Models\MaintenanceLog;
 use App\Models\MaintenanceTicket;
 use App\Models\TicketComment;
 use App\Models\TicketHistory;
 use App\Models\User;
+use App\Services\AssetStatusApproval;
+use App\Services\PublicUploads;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Str;
 
 class TicketController extends Controller
 {
@@ -25,55 +28,31 @@ class TicketController extends Controller
     /**
      * Store reported damage ticket (public).
      */
-    public function storePublic(Request $request, Asset $asset)
+    public function storePublic(Request $request, Asset $asset, PublicUploads $uploads)
     {
         $validated = $request->validate([
             'reporter_name' => 'required|string|max:150',
             'reporter_contact' => 'nullable|string|max:100',
             'description' => 'required|string',
-            'photo' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
+            'photo' => PublicUploads::IMAGE_RULE,
             'priority' => 'required|in:low,medium,high,critical',
-        ]);
+        ], PublicUploads::messages(['photo']));
 
-        $storedPhoto = null;
-        if ($request->hasFile('photo')) {
-            try {
-                $storedPhoto = Storage::disk('public')->putFile('tickets', $request->file('photo'));
-            } catch (\League\Flysystem\FilesystemException $exception) {
-                report($exception);
-                throw ValidationException::withMessages(['photo' => 'Foto belum dapat disimpan. Coba lagi atau kirim laporan tanpa foto.']);
-            }
-            if ($storedPhoto === false) {
-                throw ValidationException::withMessages(['photo' => 'Foto belum dapat disimpan. Coba lagi atau kirim laporan tanpa foto.']);
-            }
-        }
+        $ticket = $uploads->transaction(function (PublicUploads $files) use ($request, $asset, $validated) {
+            $photo = $request->hasFile('photo') ? 'storage/'.$files->store($request->file('photo'), 'tickets', 'photo') : null;
+            $ticket = MaintenanceTicket::create([
+                'asset_id' => $asset->id, 'reporter_name' => $validated['reporter_name'],
+                'reporter_contact' => $validated['reporter_contact'] ?? null,
+                'description' => $validated['description'], 'photo' => $photo,
+                'priority' => $validated['priority'], 'status' => 'open',
+            ]);
+            TicketHistory::create([
+                'ticket_id' => $ticket->id, 'old_status' => null, 'new_status' => 'open',
+                'comment' => 'Tiket laporan kerusakan dibuat oleh pelapor.',
+            ]);
 
-        try {
-            $ticket = DB::transaction(function () use ($asset, $validated, $storedPhoto) {
-                $ticket = MaintenanceTicket::create([
-                    'asset_id' => $asset->id,
-                    'reporter_name' => $validated['reporter_name'],
-                    'reporter_contact' => $validated['reporter_contact'] ?? null,
-                    'description' => $validated['description'],
-                    'photo' => $storedPhoto ? 'storage/'.$storedPhoto : null,
-                    'priority' => $validated['priority'],
-                    'status' => 'open',
-                ]);
-                TicketHistory::create([
-                    'ticket_id' => $ticket->id,
-                    'old_status' => null,
-                    'new_status' => 'open',
-                    'comment' => 'Tiket laporan kerusakan dibuat oleh pelapor.',
-                ]);
-
-                return $ticket;
-            });
-        } catch (\Throwable $exception) {
-            if ($storedPhoto) {
-                Storage::disk('public')->delete($storedPhoto);
-            }
-            throw $exception;
-        }
+            return $ticket;
+        });
 
         return redirect()->route('tickets.public.success', $ticket->ticket_number);
     }
@@ -84,6 +63,7 @@ class TicketController extends Controller
     public function successPublic($ticket_number)
     {
         $ticket = MaintenanceTicket::where('ticket_number', $ticket_number)->firstOrFail();
+
         return view('tickets.success', compact('ticket'));
     }
 
@@ -97,13 +77,13 @@ class TicketController extends Controller
         // Search filter
         if ($request->filled('search')) {
             $search = $request->input('search');
-            $query->where(function($q) use ($search) {
+            $query->where(function ($q) use ($search) {
                 $q->where('ticket_number', 'like', "%{$search}%")
-                  ->orWhere('reporter_name', 'like', "%{$search}%")
-                  ->orWhereHas('asset', function($aq) use ($search) {
-                      $aq->where('name', 'like', "%{$search}%")
-                        ->orWhere('asset_id', 'like', "%{$search}%");
-                  });
+                    ->orWhere('reporter_name', 'like', "%{$search}%")
+                    ->orWhereHas('asset', function ($aq) use ($search) {
+                        $aq->where('name', 'like', "%{$search}%")
+                            ->orWhere('asset_id', 'like', "%{$search}%");
+                    });
             });
         }
 
@@ -129,8 +109,9 @@ class TicketController extends Controller
     {
         $ticket->load(['asset', 'assignedTechnician', 'histories.user', 'comments.user']);
         $technicians = User::where('role', 'teknisi')->get();
+        $maintenanceLogs = $ticket->maintenanceLogs()->with(['technician', 'ticket'])->orderByDesc('maintenance_date')->orderByDesc('id')->paginate(10, ['*'], 'maintenance_page');
 
-        return view('tickets.show', compact('ticket', 'technicians'));
+        return view('tickets.show', compact('ticket', 'technicians', 'maintenanceLogs'));
     }
 
     /**
@@ -139,7 +120,7 @@ class TicketController extends Controller
     public function claim(MaintenanceTicket $ticket)
     {
         $user = auth()->user();
-        if (!$user->isTeknisi() && !$user->isAdmin()) {
+        if (! $user->isTeknisi() && ! $user->isAdmin()) {
             return back()->with('error', 'Hanya teknisi yang diperbolehkan mengklaim tiket.');
         }
 
@@ -154,7 +135,7 @@ class TicketController extends Controller
                 'updated_at' => now(),
             ]);
 
-        if (!$updated) {
+        if (! $updated) {
             return back()->with('error', 'Gagal klaim: Tiket ini sudah diambil atau ditugaskan ke teknisi lain.');
         }
 
@@ -164,7 +145,7 @@ class TicketController extends Controller
             'changed_by' => $user->id,
             'old_status' => 'open',
             'new_status' => 'assigned',
-            'comment' => 'Tiket diklaim oleh teknisi ' . $user->name . '.',
+            'comment' => 'Tiket diklaim oleh teknisi '.$user->name.'.',
         ]);
 
         return back()->with('success', 'Anda berhasil mengambil tugas tiket ini!');
@@ -175,7 +156,7 @@ class TicketController extends Controller
      */
     public function assign(Request $request, MaintenanceTicket $ticket)
     {
-        if (!auth()->user()->isAdmin()) {
+        if (! auth()->user()->isAdmin()) {
             return back()->with('error', 'Hanya Administrator yang dapat menugaskan tiket.');
         }
 
@@ -184,7 +165,7 @@ class TicketController extends Controller
         ]);
 
         $tech = User::findOrFail($validated['assigned_to']);
-        if (!$tech->isTeknisi()) {
+        if (! $tech->isTeknisi()) {
             return back()->with('error', 'User terpilih bukan merupakan seorang teknisi.');
         }
 
@@ -203,93 +184,60 @@ class TicketController extends Controller
             'changed_by' => auth()->id(),
             'old_status' => $oldStatus,
             'new_status' => $ticket->status,
-            'comment' => 'Tiket ditugaskan ke teknisi ' . $tech->name . ' oleh Administrator.',
+            'comment' => 'Tiket ditugaskan ke teknisi '.$tech->name.' oleh Administrator.',
         ]);
 
-        return back()->with('success', 'Tiket berhasil ditugaskan ke ' . $tech->name . '!');
+        return back()->with('success', 'Tiket berhasil ditugaskan ke '.$tech->name.'!');
     }
 
     /**
      * Update the ticket's progress status.
      */
-    public function updateStatus(Request $request, MaintenanceTicket $ticket)
+    public function updateStatus(Request $request, MaintenanceTicket $ticket, PublicUploads $uploads, AssetStatusApproval $approvals)
     {
         $user = auth()->user();
-        
-        // Authorize: Admin or Assigned Tech
-        if (!$user->isAdmin() && $ticket->assigned_to !== $user->id) {
-            return back()->with('error', 'Anda tidak memiliki wewenang untuk mengubah status tiket ini.');
-        }
-
+        abort_unless($user->isAdmin() || (int) $ticket->assigned_to === (int) $user->id, 403);
         $validated = $request->validate([
             'status' => 'required|in:open,assigned,in_progress,waiting_sparepart,completed,cancelled',
             'comment' => 'nullable|string',
         ]);
-
-        $oldStatus = $ticket->status;
-        $newStatus = $validated['status'];
-
-        if ($newStatus === 'completed') {
-            $logbookValidated = $request->validate([
-                'diagnosis' => 'required|string',
-                'cause' => 'required|string',
-                'action_taken' => 'required|string',
-                'spareparts' => 'nullable|string',
-                'photo_before' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
-                'photo_after' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
-                'maintenance_date' => 'required|date',
-            ]);
-
-            $photoBeforePath = null;
-            if ($request->hasFile('photo_before')) {
-                $file = $request->file('photo_before');
-                $fileName = time() . '_before_' . uniqid() . '.' . $file->getClientOriginalExtension();
-                $file->move(public_path('uploads/maintenance'), $fileName);
-                $photoBeforePath = 'uploads/maintenance/' . $fileName;
-            }
-
-            $photoAfterPath = null;
-            if ($request->hasFile('photo_after')) {
-                $file = $request->file('photo_after');
-                $fileName = time() . '_after_' . uniqid() . '.' . $file->getClientOriginalExtension();
-                $file->move(public_path('uploads/maintenance'), $fileName);
-                $photoAfterPath = 'uploads/maintenance/' . $fileName;
-            }
-
-            \App\Models\MaintenanceLog::create([
-                'asset_id' => $ticket->asset_id,
-                'ticket_id' => $ticket->id,
-                'technician_id' => $user->id,
-                'diagnosis' => $logbookValidated['diagnosis'],
-                'cause' => $logbookValidated['cause'],
-                'action_taken' => $logbookValidated['action_taken'],
-                'spareparts' => $logbookValidated['spareparts'] ?? null,
-                'photo_before' => $photoBeforePath,
-                'photo_after' => $photoAfterPath,
-                'notes' => $validated['comment'] ?? null,
-                'maintenance_date' => $logbookValidated['maintenance_date'],
-            ]);
-
-            $asset = $ticket->asset;
-            if ($asset) {
-                $asset->status = 'standby';
-                $asset->save();
-            }
+        if ($ticket->status === $validated['status']) {
+            return back()->with('info', 'Status tiket sudah sesuai. Tidak ada catatan perbaikan tambahan yang dibuat.');
         }
+        $logbook = $validated['status'] === 'completed' ? $request->validate([
+            'diagnosis' => 'required|string', 'cause' => 'required|string', 'action_taken' => 'required|string',
+            'spareparts' => 'nullable|string', 'maintenance_date' => 'required|date',
+            'photo_before' => PublicUploads::IMAGE_RULE, 'photo_after' => PublicUploads::IMAGE_RULE,
+        ], PublicUploads::messages(['photo_before', 'photo_after'])) : [];
+        $statusPending = $uploads->transaction(function (PublicUploads $files) use ($request, $ticket, $user, $validated, $logbook, $approvals) {
+            $asset = Asset::query()->lockForUpdate()->findOrFail($ticket->asset_id);
+            $ticket = MaintenanceTicket::query()->lockForUpdate()->findOrFail($ticket->id);
+            abort_unless($user->isAdmin() || (int) $ticket->assigned_to === (int) $user->id, 403);
+            if ($ticket->status === $validated['status']) {
+                return false;
+            }
+            $previous = $ticket->status;
+            $pending = false;
+            if ($validated['status'] === 'completed') {
+                $photos = $this->maintenancePhotos($request, $files);
+                MaintenanceLog::create([
+                    'asset_id' => $asset->id, 'ticket_id' => $ticket->id, 'technician_id' => $user->id,
+                    ...Arr::except($logbook, ['photo_before', 'photo_after']),
+                    ...$photos, 'notes' => $validated['comment'] ?? null,
+                ]);
+                $pending = $this->restoreAssetAfterMaintenance($asset, $approvals, $logbook);
+            }
+            $ticket->update(['status' => $validated['status']]);
+            TicketHistory::create([
+                'ticket_id' => $ticket->id, 'changed_by' => $user->id, 'old_status' => $previous,
+                'new_status' => $validated['status'], 'comment' => $validated['comment'] ?? ('Status diubah menjadi '.$validated['status'].'.'),
+            ]);
 
-        $ticket->status = $newStatus;
-        $ticket->save();
+            return $pending;
+        });
 
-        // Log history
-        TicketHistory::create([
-            'ticket_id' => $ticket->id,
-            'changed_by' => $user->id,
-            'old_status' => $oldStatus,
-            'new_status' => $newStatus,
-            'comment' => $validated['comment'] ?: 'Status diubah menjadi ' . $newStatus . '.',
-        ]);
-
-        return back()->with('success', 'Status tiket berhasil diperbarui!');
+        return redirect()->to(route('tickets.show', $ticket).($validated['status'] === 'completed' ? '#maintenance-notes' : ''))
+            ->with('success', $statusPending ? 'Catatan perbaikan tersimpan dan tiket selesai. Perubahan status aset masih menunggu persetujuan.' : 'Status tiket diperbarui. Catatan perbaikan dapat dilihat di bagian Catatan perbaikan.');
     }
 
     /**
@@ -313,60 +261,56 @@ class TicketController extends Controller
     /**
      * Log maintenance manually for an asset (without a ticket).
      */
-    public function storeMaintenanceLog(Request $request, Asset $asset)
+    public function storeMaintenanceLog(Request $request, Asset $asset, PublicUploads $uploads, AssetStatusApproval $approvals)
     {
         $user = auth()->user();
-        if (!$user->isTeknisi() && !$user->isAdmin()) {
-            return back()->with('error', 'Hanya teknisi yang diperbolehkan mengisi logbook maintenance.');
-        }
-
+        abort_unless($user->isTeknisi() || $user->isAdmin(), 403);
         $validated = $request->validate([
-            'diagnosis' => 'required|string',
-            'cause' => 'required|string',
-            'action_taken' => 'required|string',
-            'spareparts' => 'nullable|string',
-            'photo_before' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
-            'photo_after' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
-            'notes' => 'nullable|string',
-            'maintenance_date' => 'required|date',
-            'change_status_to_standby' => 'nullable',
-        ]);
+            'diagnosis' => 'required|string', 'cause' => 'required|string', 'action_taken' => 'required|string',
+            'spareparts' => 'nullable|string', 'notes' => 'nullable|string', 'maintenance_date' => 'required|date',
+            'photo_before' => PublicUploads::IMAGE_RULE, 'photo_after' => PublicUploads::IMAGE_RULE,
+            'change_status_to_standby' => 'nullable|boolean',
+        ], PublicUploads::messages(['photo_before', 'photo_after']));
+        $pending = $uploads->transaction(function (PublicUploads $files) use ($request, $asset, $user, $validated, $approvals) {
+            $asset = Asset::query()->lockForUpdate()->findOrFail($asset->id);
+            MaintenanceLog::create([
+                'asset_id' => $asset->id, 'ticket_id' => null, 'technician_id' => $user->id,
+                ...Arr::except($validated, ['photo_before', 'photo_after', 'change_status_to_standby']),
+                ...$this->maintenancePhotos($request, $files),
+            ]);
 
-        $photoBeforePath = null;
-        if ($request->hasFile('photo_before')) {
-            $file = $request->file('photo_before');
-            $fileName = time() . '_before_' . uniqid() . '.' . $file->getClientOriginalExtension();
-            $file->move(public_path('uploads/maintenance'), $fileName);
-            $photoBeforePath = 'uploads/maintenance/' . $fileName;
+            return $request->boolean('change_status_to_standby') ? $this->restoreAssetAfterMaintenance($asset, $approvals, $validated) : false;
+        });
+
+        return redirect()->to(route('assets.show', $asset).'#maintenance-notes')
+            ->with('success', $pending ? 'Catatan perbaikan tersimpan. Perubahan status aset masih menunggu persetujuan.' : 'Catatan perbaikan tersimpan dan dapat dilihat di bagian Catatan perbaikan.');
+    }
+
+    private function maintenancePhotos(Request $request, PublicUploads $files): array
+    {
+        $photos = [];
+        foreach (['photo_before', 'photo_after'] as $field) {
+            $photos[$field] = $request->hasFile($field) ? 'storage/'.$files->store($request->file($field), 'maintenance', $field) : null;
         }
 
-        $photoAfterPath = null;
-        if ($request->hasFile('photo_after')) {
-            $file = $request->file('photo_after');
-            $fileName = time() . '_after_' . uniqid() . '.' . $file->getClientOriginalExtension();
-            $file->move(public_path('uploads/maintenance'), $fileName);
-            $photoAfterPath = 'uploads/maintenance/' . $fileName;
+        return $photos;
+    }
+
+    private function restoreAssetAfterMaintenance(Asset $asset, AssetStatusApproval $approvals, array $log): bool
+    {
+        if ($asset->approvals()->where('status', 'pending')->exists() || str_starts_with($asset->status, 'pending_')) {
+            return true;
+        }
+        if ($asset->requiresStatusApproval('standby')) {
+            $reason = Str::limit('Hasil perbaikan: '.$log['diagnosis'].'. '.$log['action_taken'], 1000, '');
+            $approvals->request($asset, 'standby', $reason);
+
+            return true;
+        }
+        if ($asset->status !== 'standby') {
+            $asset->update(['status' => 'standby']);
         }
 
-        \App\Models\MaintenanceLog::create([
-            'asset_id' => $asset->id,
-            'ticket_id' => null,
-            'technician_id' => $user->id,
-            'diagnosis' => $validated['diagnosis'],
-            'cause' => $validated['cause'],
-            'action_taken' => $validated['action_taken'],
-            'spareparts' => $validated['spareparts'] ?? null,
-            'photo_before' => $photoBeforePath,
-            'photo_after' => $photoAfterPath,
-            'notes' => $validated['notes'] ?? null,
-            'maintenance_date' => $validated['maintenance_date'],
-        ]);
-
-        if ($request->has('change_status_to_standby')) {
-            $asset->status = 'standby';
-            $asset->save();
-        }
-
-        return back()->with('success', 'Logbook maintenance berhasil dicatat.');
+        return false;
     }
 }

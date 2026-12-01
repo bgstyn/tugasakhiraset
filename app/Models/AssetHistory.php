@@ -39,16 +39,28 @@ class AssetHistory extends Model
         parent::boot();
 
         static::updating(function ($model) {
-            throw new \Exception("Audit Trail cannot be modified.");
+            throw new \Exception('Audit Trail cannot be modified.');
         });
 
         static::deleting(function ($model) {
-            throw new \Exception("Audit Trail cannot be deleted.");
+            throw new \Exception('Audit Trail cannot be deleted.');
         });
     }
 
     public function asset(): BelongsTo
     {
         return $this->belongsTo(Asset::class);
+    }
+
+    public static function currentActor(): array
+    {
+        $staff = session('staff_it', []);
+        $user = auth()->user();
+
+        return [
+            'changed_by_name' => $staff['name'] ?? $user?->name ?? 'System',
+            'changed_by_position' => $staff['position'] ?? $user?->position ?? $user?->role ?? 'System Observer',
+            'changed_by_location' => $staff['location'] ?? $user?->location ?? '-',
+        ];
     }
 }

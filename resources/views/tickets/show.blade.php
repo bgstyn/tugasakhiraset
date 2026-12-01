@@ -158,13 +158,13 @@
                                             'completed' => 'Completed (Selesai)',
                                             'cancelled' => 'Cancelled (Batal)'
                                         ] as $val => $label)
-                                            <option value="{{ $val }}" {{ $ticket->status === $val ? 'selected' : '' }}>{{ $label }}</option>
+                                            <option value="{{ $val }}" {{ old('status', $ticket->status) === $val ? 'selected' : '' }}>{{ $label }}</option>
                                         @endforeach
                                     </select>
                                 </div>
                                 <div>
                                     <label for="status_comment" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Catatan Perubahan (Opsional)</label>
-                                    <input type="text" id="status_comment" name="comment" placeholder="Contoh: Mulai pembongkaran casing..."
+                                    <input type="text" id="status_comment" name="comment" value="{{ old('comment') }}" placeholder="Contoh: Mulai pembongkaran casing..."
                                         class="w-full px-4 py-2.5 bg-slate-950 border border-slate-800 focus:border-indigo-500 rounded-xl text-white placeholder-slate-650 outline-none text-xs transition">
                                 </div>
 
@@ -178,37 +178,41 @@
                                         <div>
                                             <label for="diagnosis" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Diagnosa Kerusakan</label>
                                             <textarea id="diagnosis" name="diagnosis" rows="2" placeholder="Masukkan diagnosa kerusakan aset..."
-                                                class="w-full px-3 py-2 bg-slate-900 border border-slate-800 focus:border-indigo-500 rounded-lg text-slate-200 text-xs outline-none transition resize-none"></textarea>
+                                                class="w-full px-3 py-2 bg-slate-900 border border-slate-800 focus:border-indigo-500 rounded-lg text-slate-200 text-xs outline-none transition resize-none">{{ old('diagnosis') }}</textarea>
                                         </div>
                                         <div>
                                             <label for="cause" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Penyebab Kerusakan</label>
                                             <textarea id="cause" name="cause" rows="2" placeholder="Masukkan penyebab kerusakan..."
-                                                class="w-full px-3 py-2 bg-slate-900 border border-slate-800 focus:border-indigo-500 rounded-lg text-slate-200 text-xs outline-none transition resize-none"></textarea>
+                                                class="w-full px-3 py-2 bg-slate-900 border border-slate-800 focus:border-indigo-500 rounded-lg text-slate-200 text-xs outline-none transition resize-none">{{ old('cause') }}</textarea>
                                         </div>
                                         <div class="sm:col-span-2">
                                             <label for="action_taken" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Tindakan Perbaikan</label>
                                             <textarea id="action_taken" name="action_taken" rows="2" placeholder="Masukkan tindakan perbaikan yang dilakukan..."
-                                                class="w-full px-3 py-2 bg-slate-900 border border-slate-800 focus:border-indigo-500 rounded-lg text-slate-200 text-xs outline-none transition resize-none"></textarea>
+                                                class="w-full px-3 py-2 bg-slate-900 border border-slate-800 focus:border-indigo-500 rounded-lg text-slate-200 text-xs outline-none transition resize-none">{{ old('action_taken') }}</textarea>
                                         </div>
                                         <div>
                                             <label for="spareparts" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Sparepart yang Digunakan</label>
                                             <input type="text" id="spareparts" name="spareparts" placeholder="Contoh: RAM DDR4 8GB, SSD 256GB"
-                                                class="w-full px-3 py-2 bg-slate-900 border border-slate-800 focus:border-indigo-500 rounded-lg text-slate-200 text-xs outline-none transition">
+                                                class="w-full px-3 py-2 bg-slate-900 border border-slate-800 focus:border-indigo-500 rounded-lg text-slate-200 text-xs outline-none transition" value="{{ old('spareparts') }}">
                                         </div>
                                         <div>
                                             <label for="maintenance_date" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Tanggal Maintenance</label>
-                                            <input type="date" id="maintenance_date" name="maintenance_date" value="{{ date('Y-m-d') }}"
+                                            <input type="date" id="maintenance_date" name="maintenance_date" value="{{ old('maintenance_date', date('Y-m-d')) }}"
                                                 class="w-full px-3 py-2 bg-slate-900 border border-slate-800 focus:border-indigo-500 rounded-lg text-slate-200 text-xs outline-none transition">
                                         </div>
                                         <div>
                                             <label for="photo_before" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Foto Bukti Sebelum (Before)</label>
-                                            <input type="file" id="photo_before" name="photo_before" accept="image/*"
+                                            <input type="file" id="photo_before" name="photo_before" accept="image/jpeg,image/png,image/webp"
                                                 class="w-full px-3 py-1.5 bg-slate-900 border border-slate-800 focus:border-indigo-500 rounded-lg text-slate-400 text-xs outline-none transition cursor-pointer">
+<small class="block text-slate-400 mt-1">JPEG, PNG, atau WebP; maksimal 5 MB.</small>
+@error('photo_before') <p class="ops-field-error">{{ $message }}</p> @enderror
                                         </div>
                                         <div>
                                             <label for="photo_after" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Foto Bukti Sesudah (After)</label>
-                                            <input type="file" id="photo_after" name="photo_after" accept="image/*"
+                                            <input type="file" id="photo_after" name="photo_after" accept="image/jpeg,image/png,image/webp"
                                                 class="w-full px-3 py-1.5 bg-slate-900 border border-slate-800 focus:border-indigo-500 rounded-lg text-slate-400 text-xs outline-none transition cursor-pointer">
+<small class="block text-slate-400 mt-1">JPEG, PNG, atau WebP; maksimal 5 MB.</small>
+@error('photo_after') <p class="ops-field-error">{{ $message }}</p> @enderror
                                         </div>
                                     </div>
                                 </div>
@@ -222,6 +226,8 @@
                     @endif
                 </div>
             </div>
+
+            @include('maintenance.notes')
 
             {{-- Comments Module --}}
             <div class="bg-slate-900 border border-slate-800/80 rounded-2xl p-5 md:p-6 shadow-none space-y-6">

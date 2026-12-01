@@ -4,9 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Models\Asset;
 use App\Models\AssetApproval;
-use App\Models\AssetHistory;
+use App\Models\ReplacementRequest;
+use App\Services\AssetStatusApproval;
+use App\Services\PublicUploads;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\Storage;
 
 class AssetApprovalController extends Controller
 {
@@ -18,7 +19,7 @@ class AssetApprovalController extends Controller
         $filter = $request->get('filter', 'pending');
 
         $query = AssetApproval::with('asset')->orderBy('created_at', 'desc');
-        $repQuery = \App\Models\ReplacementRequest::with(['asset', 'requester'])->orderBy('created_at', 'desc');
+        $repQuery = ReplacementRequest::with(['asset', 'requester'])->orderBy('created_at', 'desc');
 
         if ($filter === 'pending') {
             $query->where('status', 'pending');
@@ -27,9 +28,9 @@ class AssetApprovalController extends Controller
 
         $approvals = $query->paginate(20, ['*'], 'approvals_page')->withQueryString();
         $replacements = $repQuery->paginate(20, ['*'], 'replacements_page')->withQueryString();
-        
+
         $pendingApprovalsCount = AssetApproval::where('status', 'pending')->count();
-        $pendingReplacementsCount = \App\Models\ReplacementRequest::where('status', 'pending')->count();
+        $pendingReplacementsCount = ReplacementRequest::where('status', 'pending')->count();
         $pendingCount = $pendingApprovalsCount + $pendingReplacementsCount;
 
         return view('admin.approvals.index', compact('approvals', 'replacements', 'filter', 'pendingCount', 'pendingApprovalsCount', 'pendingReplacementsCount'));
@@ -39,113 +40,31 @@ class AssetApprovalController extends Controller
      * Teknisi: Submit a new approval request for fraud or write_off.
      * Called from the asset show page modal.
      */
-    public function store(Request $request)
+    public function store(Request $request, AssetStatusApproval $service, PublicUploads $uploads)
     {
         $validated = $request->validate([
-            'asset_id'  => 'required|exists:assets,id',
-            'type'      => 'required|in:fraud,write_off',
-            'reason'    => 'required|string|min:10|max:1000',
-            'notes'     => 'nullable|string|max:500',
-            'document'  => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:5120',
-        ]);
-
+            'asset_id' => 'required|exists:assets,id',
+            'type' => 'required|in:fraud,write_off',
+            'requested_status' => 'nullable|in:standby,digunakan,maintenance,rusak,fraud',
+            'reason' => 'required|string|min:10|max:1000',
+            'notes' => 'nullable|string|max:500',
+            'document' => 'nullable|file|mimes:pdf,jpg,jpeg,png,webp|max:5120',
+        ], PublicUploads::messages(['document']));
         $asset = Asset::findOrFail($validated['asset_id']);
-        $staff = session('staff_it');
+        $target = $asset->status === 'write_off' ? ($validated['requested_status'] ?? $validated['type']) : $validated['type'];
+        $uploads->transaction(function (PublicUploads $files) use ($request, $asset, $target, $validated, $service) {
+            $document = $request->hasFile('document') ? $files->store($request->file('document'), 'approvals', 'document') : null;
+            $service->request($asset, $target, $validated['reason'], $document, $validated['notes'] ?? null);
+        });
 
-        // Block if asset already has a pending approval
-        if (in_array($asset->status, ['pending_fraud_approval', 'pending_write_off_approval'])) {
-            return back()->with('error', 'Aset ini sudah memiliki pengajuan yang sedang menunggu persetujuan.');
-        }
-
-        // Handle file upload
-        $documentPath = null;
-        if ($request->hasFile('document')) {
-            $documentPath = $request->file('document')->store('approvals', 'public');
-        }
-
-        $previousStatus = $asset->status;
-        $pendingStatus  = $validated['type'] === 'fraud'
-            ? 'pending_fraud_approval'
-            : 'pending_write_off_approval';
-
-        $approval = AssetApproval::create([
-            'asset_id'             => $asset->id,
-            'asset_name'           => $asset->name,
-            'type'                 => $validated['type'],
-            'previous_status'      => $previousStatus,
-            'reason'               => $validated['reason'],
-            'document_path'        => $documentPath,
-            'notes'                => $validated['notes'] ?? null,
-            'requested_by_name'    => $staff['name'],
-            'requested_by_position'=> $staff['position'],
-            'status'               => 'pending',
-        ]);
-
-        $asset->status = $pendingStatus;
-        $asset->save();
-
-        AssetHistory::create([
-            'asset_id'            => $asset->id,
-            'asset_name'          => $asset->name,
-            'action'              => 'approval_requested',
-            'changed_by_name'     => $staff['name'],
-            'changed_by_position' => $staff['position'],
-            'changed_by_location' => $staff['location'],
-            'old_values'          => ['status' => $previousStatus],
-            'new_values'          => [
-                'status'           => $pendingStatus,
-                'approval_type'    => $validated['type'],
-                'approval_reason'  => $validated['reason'],
-            ],
-        ]);
-
-        $typeLabel = $validated['type'] === 'fraud' ? 'Fraud' : 'Write Off';
-        return back()->with('success', "Pengajuan {$typeLabel} berhasil dikirim dan menunggu persetujuan Administrator.");
+        return back()->with('success', 'Pengajuan perubahan status dikirim dan menunggu persetujuan Administrator.');
     }
 
-    public function approve(AssetApproval $approval)
+    public function approve(AssetApproval $approval, AssetStatusApproval $service)
     {
-        if ($approval->status !== 'pending') {
-            return back()->with('error', 'Pengajuan ini sudah diproses sebelumnya.');
-        }
+        $service->resolve($approval, true);
 
-        $staff = session('staff_it');
-        $asset = $approval->asset;
-
-        // Update asset status to the approved type
-        $finalStatus = $approval->type; // 'fraud' or 'write_off'
-        if ($asset) {
-            $asset->status = $finalStatus;
-            $asset->save();
-        }
-
-        // Update approval record
-        $approval->update([
-            'status'      => 'approved',
-            'approved_by' => $staff['name'],
-            'approved_at' => now(),
-        ]);
-
-        // Activity log
-        if ($asset) {
-            AssetHistory::create([
-                'asset_id'            => $asset->id,
-                'asset_name'          => $asset->name,
-                'action'              => 'approval_approved',
-                'changed_by_name'     => $staff['name'],
-                'changed_by_position' => $staff['position'],
-                'changed_by_location' => $staff['location'],
-                'old_values'          => ['status' => $approval->previous_status],
-                'new_values'          => [
-                    'status'        => $finalStatus,
-                    'approved_by'   => $staff['name'],
-                    'approval_type' => $approval->type,
-                ],
-            ]);
-        }
-
-        $typeLabel = $approval->type === 'fraud' ? 'Fraud' : 'Write Off';
-        return back()->with('success', "Pengajuan {$typeLabel} untuk aset \"{$approval->asset_name}\" telah disetujui.");
+        return back()->with('success', 'Pengajuan perubahan status aset telah disetujui.');
     }
 
     /**
@@ -164,7 +83,7 @@ class AssetApprovalController extends Controller
 
         $user = auth()->user();
 
-        $existingPending = \App\Models\ReplacementRequest::where('asset_id', $asset->id)
+        $existingPending = ReplacementRequest::where('asset_id', $asset->id)
             ->where('status', 'pending')
             ->exists();
 
@@ -172,7 +91,7 @@ class AssetApprovalController extends Controller
             return back()->with('error', 'Aset ini sudah memiliki pengajuan penggantian (replacement) yang tertunda.');
         }
 
-        \App\Models\ReplacementRequest::create([
+        ReplacementRequest::create([
             'asset_id' => $asset->id,
             'ticket_id' => $validated['ticket_id'] ?? null,
             'requested_by' => $user->id,
@@ -186,14 +105,14 @@ class AssetApprovalController extends Controller
     /**
      * Admin: Approve a replacement request.
      */
-    public function approveReplacement(Request $request, \App\Models\ReplacementRequest $replacement)
+    public function approveReplacement(Request $request, ReplacementRequest $replacement)
     {
         if ($replacement->status !== 'pending') {
             return back()->with('error', 'Pengajuan replacement ini sudah diproses.');
         }
 
         $user = auth()->user();
-        
+
         $replacement->update([
             'status' => 'approved',
             'resolved_by' => $user->id,
@@ -213,7 +132,7 @@ class AssetApprovalController extends Controller
     /**
      * Admin: Reject a replacement request.
      */
-    public function rejectReplacement(Request $request, \App\Models\ReplacementRequest $replacement)
+    public function rejectReplacement(Request $request, ReplacementRequest $replacement)
     {
         $request->validate([
             'notes' => 'required|string|min:5|max:500',
@@ -238,53 +157,11 @@ class AssetApprovalController extends Controller
     /**
      * Admin: Reject an approval request.
      */
-    public function reject(Request $request, AssetApproval $approval)
+    public function reject(Request $request, AssetApproval $approval, AssetStatusApproval $service)
     {
-        $request->validate([
-            'rejection_reason' => 'required|string|min:5|max:500',
-        ]);
+        $validated = $request->validate(['rejection_reason' => 'required|string|min:5|max:500']);
+        $service->resolve($approval, false, $validated['rejection_reason']);
 
-        if ($approval->status !== 'pending') {
-            return back()->with('error', 'Pengajuan ini sudah diproses sebelumnya.');
-        }
-
-        $staff = session('staff_it');
-        $asset = $approval->asset;
-
-        // Revert asset status to previous
-        if ($asset) {
-            $asset->status = $approval->previous_status;
-            $asset->save();
-        }
-
-        // Update approval record
-        $approval->update([
-            'status'           => 'rejected',
-            'rejected_by'      => $staff['name'],
-            'rejected_at'      => now(),
-            'rejection_reason' => $request->rejection_reason,
-        ]);
-
-        // Activity log
-        if ($asset) {
-            AssetHistory::create([
-                'asset_id'            => $asset->id,
-                'asset_name'          => $asset->name,
-                'action'              => 'approval_rejected',
-                'changed_by_name'     => $staff['name'],
-                'changed_by_position' => $staff['position'],
-                'changed_by_location' => $staff['location'],
-                'old_values'          => ['status' => $asset->status],
-                'new_values'          => [
-                    'status'           => $approval->previous_status,
-                    'rejected_by'      => $staff['name'],
-                    'rejection_reason' => $request->rejection_reason,
-                    'approval_type'    => $approval->type,
-                ],
-            ]);
-        }
-
-        $typeLabel = $approval->type === 'fraud' ? 'Fraud' : 'Write Off';
-        return back()->with('success', "Pengajuan {$typeLabel} untuk aset \"{$approval->asset_name}\" telah ditolak.");
+        return back()->with('success', 'Pengajuan perubahan status aset telah ditolak.');
     }
 }

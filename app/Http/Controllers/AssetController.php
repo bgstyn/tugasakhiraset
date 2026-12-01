@@ -3,12 +3,21 @@
 namespace App\Http\Controllers;
 
 use App\Models\Asset;
-use App\Models\AssetApproval;
 use App\Models\AssetHistory;
+use App\Models\Location;
 use App\Models\ReplacementRequest;
+use App\Services\AssetExcelExport;
 use App\Services\AssetQrCode;
+use App\Services\AssetStatusApproval;
+use App\Services\PublicUploads;
+use App\Services\ScanCheckHistory;
+use Carbon\Carbon;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class AssetController extends Controller
 {
@@ -18,12 +27,12 @@ class AssetController extends Controller
     public function index(Request $request)
     {
         $assets = $this->assetListQuery($request)->paginate(10)->withQueryString();
-        $locations = \App\Models\Location::orderBy('lantai')->orderBy('kode_ruangan')->get();
+        $locations = Location::orderBy('lantai')->orderBy('kode_ruangan')->get();
 
         return view('assets.index', compact('assets', 'locations'));
     }
 
-    private function assetListQuery(Request $request): \Illuminate\Database\Eloquent\Builder
+    private function assetListQuery(Request $request): Builder
     {
         $query = Asset::query();
 
@@ -32,14 +41,14 @@ class AssetController extends Controller
             $search = $request->input('search');
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
-                  ->orWhere('asset_id', 'like', "%{$search}%")
-                  ->orWhere('government_inventory_number', 'like', "%{$search}%")
-                  ->orWhere('current_user', 'like', "%{$search}%")
-                  ->orWhere('brand', 'like', "%{$search}%")
-                  ->orWhere('model', 'like', "%{$search}%")
-                  ->orWhere('category', 'like', "%{$search}%")
-                  ->orWhere('serial_number', 'like', "%{$search}%")
-                  ->orWhere('rfid_uid', 'like', "%{$search}%");
+                    ->orWhere('asset_id', 'like', "%{$search}%")
+                    ->orWhere('government_inventory_number', 'like', "%{$search}%")
+                    ->orWhere('current_user', 'like', "%{$search}%")
+                    ->orWhere('brand', 'like', "%{$search}%")
+                    ->orWhere('model', 'like', "%{$search}%")
+                    ->orWhere('category', 'like', "%{$search}%")
+                    ->orWhere('serial_number', 'like', "%{$search}%")
+                    ->orWhere('rfid_uid', 'like', "%{$search}%");
             });
         }
 
@@ -50,10 +59,10 @@ class AssetController extends Controller
 
         // Filter by location (mapped from locations table)
         if ($request->filled('location_id')) {
-            $loc = \App\Models\Location::find($request->input('location_id'));
+            $loc = Location::find($request->input('location_id'));
             if ($loc) {
                 $query->where('room', $loc->kode_ruangan)
-                      ->where('floor', $loc->lantai);
+                    ->where('floor', $loc->lantai);
             }
         }
 
@@ -62,13 +71,13 @@ class AssetController extends Controller
             $filter = $request->input('quick_filter');
             switch ($filter) {
                 case 'hari_ini':
-                    $query->whereDate('created_at', \Carbon\Carbon::today());
+                    $query->whereDate('created_at', Carbon::today());
                     break;
                 case '7_hari':
-                    $query->where('created_at', '>=', \Carbon\Carbon::now()->subDays(7));
+                    $query->where('created_at', '>=', Carbon::now()->subDays(7));
                     break;
                 case '30_hari':
-                    $query->where('created_at', '>=', \Carbon\Carbon::now()->subDays(30));
+                    $query->where('created_at', '>=', Carbon::now()->subDays(30));
                     break;
                 case 'no_rfid':
                     $query->where(function ($q) {
@@ -123,20 +132,21 @@ class AssetController extends Controller
      */
     public function create()
     {
-        $locations = \App\Models\Location::orderBy('lantai')->orderBy('kode_ruangan')->get();
+        $locations = Location::orderBy('lantai')->orderBy('kode_ruangan')->get();
+
         return view('assets.create', compact('locations'));
     }
 
     /**
      * Store a newly created asset in storage.
      */
-    public function store(Request $request)
+    public function store(Request $request, PublicUploads $uploads)
     {
         $validated = $request->validate([
             'name' => 'required|string|max:150',
             'government_inventory_number' => 'required|string|unique:assets,government_inventory_number|max:100',
             'serial_number' => 'nullable|string|unique:assets,serial_number|max:100',
-            'year' => 'required|integer|min:2000|max:' . (date('Y') + 50),
+            'year' => 'required|integer|min:2000|max:'.(date('Y') + 50),
             'building' => 'required|string|max:100',
             'floor' => 'required|string|max:50',
             'room' => 'required|string|max:100',
@@ -146,29 +156,23 @@ class AssetController extends Controller
             'brand' => 'required_unless:category,PC Desktop|nullable|string|max:100',
             'model' => 'required_unless:category,PC Desktop|nullable|string|max:100',
             'specification' => 'nullable|string',
-            'photo' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
-        ]);
+            'photo' => PublicUploads::IMAGE_RULE,
+        ], PublicUploads::messages(['photo']));
 
-        if ($request->hasFile('photo')) {
-            $file = $request->file('photo');
-            $fileName = time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
-            $file->move(public_path('uploads/assets'), $fileName);
-            $validated['photo'] = 'uploads/assets/' . $fileName;
-        }
+        $asset = $uploads->transaction(function (PublicUploads $files) use ($request, $validated) {
+            $data = $validated;
+            unset($data['photo']);
+            if ($request->hasFile('photo')) {
+                $data['photo'] = 'storage/'.$files->store($request->file('photo'), 'assets', 'photo');
+            }
+            $asset = Asset::create($data);
+            AssetHistory::create([
+                'asset_id' => $asset->id, 'asset_name' => $asset->name, 'action' => 'create',
+                ...AssetHistory::currentActor(), 'new_values' => $data,
+            ]);
 
-        $asset = Asset::create($validated);
-
-        // Record History
-        $staff = session('staff_it');
-        AssetHistory::create([
-            'asset_id' => $asset->id,
-            'asset_name' => $asset->name,
-            'action' => 'create',
-            'changed_by_name' => $staff['name'],
-            'changed_by_position' => $staff['position'],
-            'changed_by_location' => $staff['location'],
-            'new_values' => $validated,
-        ]);
+            return $asset;
+        });
 
         return redirect()->route('assets.index')
             ->with('success', 'Aset baru berhasil ditambahkan!')
@@ -191,7 +195,11 @@ class AssetController extends Controller
             ? ReplacementRequest::where('asset_id', $asset->id)->latest()->latest('id')->first()
             : null;
         $pendingReplacement = $replacementRequest?->status === 'pending' ? $replacementRequest : null;
-        return view('assets.show', compact('asset', 'histories', 'approvals', 'pendingReplacement', 'replacementRequest'));
+        $maintenanceLogs = auth()->check()
+            ? $asset->maintenanceLogs()->with(['technician', 'ticket'])->orderByDesc('maintenance_date')->orderByDesc('id')->paginate(10, ['*'], 'maintenance_page')
+            : collect();
+
+        return view('assets.show', compact('asset', 'histories', 'approvals', 'pendingReplacement', 'replacementRequest', 'maintenanceLogs'));
     }
 
     /**
@@ -199,104 +207,106 @@ class AssetController extends Controller
      */
     public function edit(Asset $asset)
     {
-        $locations = \App\Models\Location::orderBy('lantai')->orderBy('kode_ruangan')->get();
-        return view('assets.edit', compact('asset', 'locations'));
+        $locations = Location::orderBy('lantai')->orderBy('kode_ruangan')->get();
+        $pendingStatusApproval = $asset->approvals()->where('status', 'pending')->first();
+
+        return view('assets.edit', compact('asset', 'locations', 'pendingStatusApproval'));
     }
 
     /**
      * Update the specified asset in storage.
      */
-    public function update(Request $request, Asset $asset)
+    public function update(Request $request, Asset $asset, AssetStatusApproval $approvals, PublicUploads $uploads)
     {
         $validated = $request->validate([
             'name' => 'required|string|max:150',
-            'government_inventory_number' => 'required|string|unique:assets,government_inventory_number,' . $asset->id . '|max:100',
-            'serial_number' => 'nullable|string|unique:assets,serial_number,' . $asset->id . '|max:100',
-            'year' => 'required|integer|min:2000|max:' . (date('Y') + 50),
+            'government_inventory_number' => 'required|string|unique:assets,government_inventory_number,'.$asset->id.'|max:100',
+            'serial_number' => 'nullable|string|unique:assets,serial_number,'.$asset->id.'|max:100',
+            'year' => 'required|integer|min:2000|max:'.(date('Y') + 50),
             'building' => 'required|string|max:100',
             'floor' => 'required|string|max:50',
             'room' => 'required|string|max:100',
             'current_user' => 'nullable|string|max:100',
-            'status' => 'required|in:standby,digunakan,maintenance,rusak,fraud,write_off',
+            'status' => ['required', Rule::in(array_unique([...array_keys(Asset::STATUS_LABELS), $asset->status]))],
+            'status_reason' => 'nullable|string|min:10|max:1000',
             'category' => 'required|string|max:100',
             'brand' => 'required_unless:category,PC Desktop|nullable|string|max:100',
             'model' => 'required_unless:category,PC Desktop|nullable|string|max:100',
             'specification' => 'nullable|string',
-            'photo' => 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120',
-        ]);
+            'photo' => PublicUploads::IMAGE_RULE,
+        ], PublicUploads::messages(['photo']));
 
-        if ($request->hasFile('photo')) {
-            if ($asset->photo && file_exists(public_path($asset->photo))) {
-                @unlink(public_path($asset->photo));
+        $approval = $uploads->transaction(function (PublicUploads $files) use ($asset, $request, $validated, $approvals) {
+            $asset = Asset::query()->lockForUpdate()->findOrFail($asset->id);
+            $target = $validated['status'];
+            if (str_starts_with($asset->status, 'pending_') && $target !== $asset->status) {
+                throw ValidationException::withMessages(['status' => 'Selesaikan pengajuan yang sedang menunggu persetujuan terlebih dahulu.']);
             }
-            $file = $request->file('photo');
-            $fileName = time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
-            $file->move(public_path('uploads/assets'), $fileName);
-            $validated['photo'] = 'uploads/assets/' . $fileName;
-        }
+            $needsApproval = $asset->requiresStatusApproval($target);
+            if ($needsApproval) {
+                $request->validate(['status_reason' => 'required|string|min:10|max:1000'], [
+                    'status_reason.required' => 'Isi alasan pengajuan perubahan status.',
+                    'status_reason.min' => 'Alasan perubahan status minimal 10 karakter.',
+                ]);
+            }
+            $asset->validateStatusTransition($needsApproval ? $asset->status : $target);
+            $changes = Arr::except($validated, ['status_reason', 'photo']);
+            $changes['status'] = $needsApproval ? $asset->status : $target;
+            if ($request->hasFile('photo')) {
+                $changes['photo'] = 'storage/'.$files->store($request->file('photo'), 'assets', 'photo');
+            }
+            $oldValues = $asset->only(array_keys($changes));
+            $asset->update($changes);
+            AssetHistory::create([
+                'asset_id' => $asset->id, 'asset_name' => $asset->name, 'action' => 'update',
+                ...AssetHistory::currentActor(), 'old_values' => $oldValues, 'new_values' => $changes,
+            ]);
 
-        $oldValues = $asset->only([
-            'name', 'asset_id', 'government_inventory_number', 'serial_number', 'year', 'building', 'floor', 'room', 'current_user', 'status',
-            'category', 'brand', 'model', 'specification', 'photo'
-        ]);
-        
-        $asset->update($validated);
+            return $needsApproval ? $approvals->request($asset, $target, $validated['status_reason']) : null;
+        });
 
-        // Record History
-        $staff = session('staff_it');
-        AssetHistory::create([
-            'asset_id' => $asset->id,
-            'asset_name' => $asset->name,
-            'action' => 'update',
-            'changed_by_name' => $staff['name'],
-            'changed_by_position' => $staff['position'],
-            'changed_by_location' => $staff['location'],
-            'old_values' => $oldValues,
-            'new_values' => $validated,
-        ]);
-
-        return redirect()->route('assets.show', $asset->id)->with('success', 'Data aset berhasil diperbarui!');
+        return redirect()->route('assets.show', $asset->id)->with('success', $approval
+            ? 'Data aset diperbarui. Pengajuan status menunggu persetujuan Administrator.'
+            : 'Data aset berhasil diperbarui!');
     }
 
     /**
      * Quick status update for an asset.
      * Fraud and Write Off by non-admin users go through the approval flow.
      */
-    public function updateStatus(Request $request, Asset $asset)
+    public function updateStatus(Request $request, Asset $asset, AssetStatusApproval $approvals)
     {
         $validated = $request->validate([
-            'status' => 'required|in:standby,digunakan,maintenance,rusak,fraud,write_off,pending_fraud_approval,pending_write_off_approval',
+            'status' => ['required', Rule::in(array_unique([...array_keys(Asset::STATUS_LABELS), $asset->status]))],
         ]);
 
-        $staff   = session('staff_it');
-        $isAdmin = auth()->user()?->isAdmin();
-
-        // Non-admin trying to set Fraud or Write Off → route to approval flow
-        if (!$isAdmin && in_array($validated['status'], ['fraud', 'write_off'])) {
-            // Block if already pending
-            if (in_array($asset->status, ['pending_fraud_approval', 'pending_write_off_approval'])) {
-                return back()->with('error', 'Aset ini sudah memiliki pengajuan yang sedang menunggu persetujuan Administrator.');
+        return DB::transaction(function () use ($request, $asset, $validated, $approvals) {
+            $asset = Asset::query()->lockForUpdate()->findOrFail($asset->id);
+            $target = $validated['status'];
+            if (str_starts_with($asset->status, 'pending_') && $target !== $asset->status) {
+                throw ValidationException::withMessages(['status' => 'Selesaikan pengajuan yang sedang menunggu persetujuan terlebih dahulu.']);
             }
-            return back()->with('need_approval', $validated['status']);
-        }
+            if ($asset->requiresStatusApproval($target)) {
+                if ($asset->status !== 'write_off') {
+                    return back()->with('need_approval', $target);
+                }
+                $reason = $request->validate(['status_reason' => 'required|string|min:10|max:1000'], [
+                    'status_reason.required' => 'Isi alasan pengajuan perubahan status.',
+                ]);
+                $approvals->request($asset, $target, $reason['status_reason']);
 
-        $oldValues = ['status' => $asset->status];
-        $asset->status = $validated['status'];
-        $asset->save();
+                return back()->with('success', 'Pengajuan status menunggu persetujuan Administrator. Status aset belum berubah.');
+            }
+            $asset->validateStatusTransition($target);
+            $previous = $asset->status;
+            $asset->update(['status' => $target]);
+            AssetHistory::create([
+                'asset_id' => $asset->id, 'asset_name' => $asset->name, 'action' => 'update',
+                ...AssetHistory::currentActor(), 'old_values' => ['status' => $previous], 'new_values' => ['status' => $target],
+            ]);
 
-        // Record History
-        AssetHistory::create([
-            'asset_id'            => $asset->id,
-            'asset_name'          => $asset->name,
-            'action'              => 'update',
-            'changed_by_name'     => $staff['name'],
-            'changed_by_position' => $staff['position'],
-            'changed_by_location' => $staff['location'],
-            'old_values'          => $oldValues,
-            'new_values'          => ['status' => $validated['status']],
-        ]);
-
-        return back()->with('success', 'Status aset berhasil diubah menjadi ' . $validated['status'] . '!');
+            return back()->with('success', 'Status aset berhasil diubah menjadi '.(Asset::STATUS_LABELS[$target] ?? $target).'!');
+        });
     }
 
     /**
@@ -350,10 +360,10 @@ class AssetController extends Controller
     {
         $code = $request->input('code') ?: $request->input('asset_id') ?: $request->input('code_asset') ?: $request->input('rfid_uid');
 
-        if (!$code) {
+        if (! $code) {
             return response()->json([
                 'success' => false,
-                'message' => 'Kode aset tidak boleh kosong.'
+                'message' => 'Kode aset tidak boleh kosong.',
             ], 400);
         }
 
@@ -374,17 +384,17 @@ class AssetController extends Controller
         $legacyId = preg_match('~^https?://[^/]+/assets/(\d+)/?(?:[?#].*)?$~', $code, $matches)
             ? (int) $matches[1] : null;
         $asset = Asset::when($legacyId, fn ($query) => $query->whereKey($legacyId))
-            ->when(!$legacyId, fn ($query) => $query->where('asset_id', $cleanCode)
-            ->orWhere('asset_id', $code)
-            ->orWhere('rfid_uid', $code)
-            ->orWhere('serial_number', $cleanCode)
-            ->orWhere('government_inventory_number', $cleanCode))
+            ->when(! $legacyId, fn ($query) => $query->where('asset_id', $cleanCode)
+                ->orWhere('asset_id', $code)
+                ->orWhere('rfid_uid', $code)
+                ->orWhere('serial_number', $cleanCode)
+                ->orWhere('government_inventory_number', $cleanCode))
             ->first();
 
-        if (!$asset) {
+        if (! $asset) {
             return response()->json([
                 'success' => false,
-                'message' => "Aset '{$cleanCode}' tidak ditemukan dalam database."
+                'message' => "Aset '{$cleanCode}' tidak ditemukan dalam database.",
             ], 404);
         }
 
@@ -402,11 +412,11 @@ class AssetController extends Controller
                 'room' => $asset->room ?? '-',
                 'location' => $asset->room ?? '-',
                 'current_user' => $asset->current_user ?? '-',
-                'url' => route('assets.show', $asset->id)
+                'url' => route('assets.show', $asset->id),
             ],
-            'redirect_url' => route('assets.show', $asset->id)
+            'redirect_url' => route('assets.show', $asset->id),
         ];
-        $response['history'] = app(\App\Services\ScanCheckHistory::class)->record(
+        $response['history'] = app(ScanCheckHistory::class)->record(
             $response['data'], filled($asset->rfid_uid) && $asset->rfid_uid === $code ? 'rfid' : 'qr'
         );
 
@@ -419,11 +429,12 @@ class AssetController extends Controller
     public function history()
     {
         $histories = AssetHistory::orderBy('created_at', 'desc')->paginate(15);
+
         return view('assets.history', compact('histories'));
     }
 
     /** Export the complete filtered list, independently of pagination. */
-    public function export(Request $request, \App\Services\AssetExcelExport $exporter)
+    public function export(Request $request, AssetExcelExport $exporter)
     {
         $path = tempnam(sys_get_temp_dir(), 'asset-xlsx-');
         if ($path === false) {
@@ -457,7 +468,7 @@ class AssetController extends Controller
     public function showByCode($asset_id)
     {
         $asset = Asset::where('asset_id', $asset_id)->firstOrFail();
-        
+
         if (auth()->check()) {
             return redirect()->route('assets.show', $asset->id);
         }
@@ -471,12 +482,12 @@ class AssetController extends Controller
     public function registerRfid(Request $request, Asset $asset)
     {
         $validated = $request->validate([
-            'rfid_uid' => 'required|string|max:100|unique:assets,rfid_uid,' . $asset->id,
+            'rfid_uid' => 'required|string|max:100|unique:assets,rfid_uid,'.$asset->id,
         ]);
 
         $oldValues = [
             'rfid_uid' => $asset->rfid_uid,
-            'rfid_status' => $asset->rfid_status
+            'rfid_status' => $asset->rfid_status,
         ];
 
         $asset->rfid_uid = $validated['rfid_uid'];
@@ -494,7 +505,7 @@ class AssetController extends Controller
             'old_values' => $oldValues,
             'new_values' => [
                 'rfid_uid' => $validated['rfid_uid'],
-                'rfid_status' => 'aktif'
+                'rfid_status' => 'aktif',
             ],
         ]);
 
@@ -506,13 +517,13 @@ class AssetController extends Controller
      */
     public function deleteRfid(Asset $asset)
     {
-        if (!auth()->user()?->isAdmin()) {
+        if (! auth()->user()?->isAdmin()) {
             return back()->with('error', 'Hanya Administrator yang diperbolehkan menghapus RFID.');
         }
 
         $oldValues = [
             'rfid_uid' => $asset->rfid_uid,
-            'rfid_status' => $asset->rfid_status
+            'rfid_status' => $asset->rfid_status,
         ];
 
         $asset->rfid_uid = null;
@@ -530,7 +541,7 @@ class AssetController extends Controller
             'old_values' => $oldValues,
             'new_values' => [
                 'rfid_uid' => null,
-                'rfid_status' => 'belum_terdaftar'
+                'rfid_status' => 'belum_terdaftar',
             ],
         ]);
 
@@ -548,7 +559,7 @@ class AssetController extends Controller
 
         $oldValues = ['rfid_status' => $asset->rfid_status];
         $newStatus = $asset->rfid_status === 'aktif' ? 'nonaktif' : 'aktif';
-        
+
         $asset->rfid_status = $newStatus;
         $asset->save();
 
@@ -565,6 +576,7 @@ class AssetController extends Controller
         ]);
 
         $message = $newStatus === 'aktif' ? 'RFID berhasil diaktifkan kembali!' : 'RFID berhasil dinonaktifkan!';
+
         return back()->with('success', $message);
     }
 
@@ -573,12 +585,12 @@ class AssetController extends Controller
      */
     public function rfidHistory()
     {
-        $histories = AssetHistory::where(function($query) {
+        $histories = AssetHistory::where(function ($query) {
             $query->where('old_values', 'like', '%rfid_uid%')
-                  ->orWhere('new_values', 'like', '%rfid_uid%')
-                  ->orWhere('old_values', 'like', '%rfid_status%')
-                  ->orWhere('new_values', 'like', '%rfid_status%')
-                  ->orWhere('changed_by_name', 'like', '%RFID%');
+                ->orWhere('new_values', 'like', '%rfid_uid%')
+                ->orWhere('old_values', 'like', '%rfid_status%')
+                ->orWhere('new_values', 'like', '%rfid_status%')
+                ->orWhere('changed_by_name', 'like', '%RFID%');
         })->orderBy('created_at', 'desc')->paginate(15);
 
         return view('assets.rfid.history', compact('histories'));
@@ -594,10 +606,10 @@ class AssetController extends Controller
             $rfidUid = $validated['rfid_uid'];
             $asset = Asset::where('rfid_uid', $rfidUid)->first();
 
-            if (!$asset) {
+            if (! $asset) {
                 return response()->json([
                     'success' => false,
-                    'message' => 'RFID belum terdaftar.'
+                    'message' => 'RFID belum terdaftar.',
                 ], 404);
             }
 
@@ -617,8 +629,8 @@ class AssetController extends Controller
                     'building' => $asset->building ?? '-',
                     'floor' => $asset->floor ?? '-',
                     'current_user' => $asset->current_user ?? '-',
-                    'url' => route('assets.show', $asset->id)
-                ]
+                    'url' => route('assets.show', $asset->id),
+                ],
             ]);
         }
 

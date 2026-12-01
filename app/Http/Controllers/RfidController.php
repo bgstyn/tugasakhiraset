@@ -4,12 +4,13 @@ namespace App\Http\Controllers;
 
 use App\Models\Asset;
 use App\Models\AssetHistory;
+use App\Services\ScanCheckHistory;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
-use Illuminate\Support\Str;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Str;
 
 class RfidController extends Controller
 {
@@ -42,7 +43,7 @@ class RfidController extends Controller
     public function scan(Request $request)
     {
         // Support code_asset as alias for asset_id
-        if (!$request->filled('asset_id') && $request->filled('code_asset')) {
+        if (! $request->filled('asset_id') && $request->filled('code_asset')) {
             $request->merge(['asset_id' => $request->input('code_asset')]);
         }
 
@@ -60,7 +61,7 @@ class RfidController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Validasi gagal',
-                'errors' => $validator->errors()
+                'errors' => $validator->errors(),
             ], 400);
         }
 
@@ -71,10 +72,10 @@ class RfidController extends Controller
 
         if ($rfidUid) {
             $asset = $assets->where('rfid_uid', $rfidUid)->first();
-            if (!$asset) {
+            if (! $asset) {
                 return response()->json([
                     'success' => false,
-                    'message' => "Aset dengan RFID UID '{$rfidUid}' belum terdaftar."
+                    'message' => "Aset dengan RFID UID '{$rfidUid}' belum terdaftar.",
                 ], 404);
             }
             if ($asset->rfid_status !== 'aktif') {
@@ -96,14 +97,20 @@ class RfidController extends Controller
             $cleanAssetId = rawurldecode(strtok($cleanAssetId, '?#') ?: '');
 
             $asset = $assets->where('asset_id', $cleanAssetId)->orWhere('asset_id', $assetId)->first();
-            if (!$asset) {
+            if (! $asset) {
                 return response()->json([
                     'success' => false,
-                    'message' => "Aset dengan ID Asset TI '{$cleanAssetId}' tidak ditemukan."
+                    'message' => "Aset dengan ID Asset TI '{$cleanAssetId}' tidak ditemukan.",
                 ], 404);
             }
         }
 
+        if ($asset->status === 'write_off' && $request->filled('status') && $request->input('status') !== 'write_off') {
+            return response()->json([
+                'success' => false, 'code' => 'ASSET_WRITE_OFF',
+                'message' => 'Status Write Off merupakan arsip permanen dan tidak dapat diubah.',
+            ], 409);
+        }
 
         $updated = false;
         $oldValues = $asset->only(['name', 'asset_id', 'current_user', 'year', 'building', 'floor', 'room', 'status', 'rfid_uid']);
@@ -174,11 +181,11 @@ class RfidController extends Controller
                 'floor' => $asset->floor,
                 'room' => $asset->room,
                 'current_user' => $asset->current_user,
-                'updated' => $updated
-            ]
+                'updated' => $updated,
+            ],
         ];
 
-        $responseData['history'] = app(\App\Services\ScanCheckHistory::class)->record(
+        $responseData['history'] = app(ScanCheckHistory::class)->record(
             $responseData['data'], $responseData['source'], $responseData['scan_id'], $responseData['received_at']
         );
         $this->publishScan($request, $responseData);
@@ -201,12 +208,12 @@ class RfidController extends Controller
     public function getLatestScan()
     {
         $latest = Cache::get('latest_asset_scan');
+
         return response()->json([
-            'success' => !!$latest,
-            'data' => $latest
+            'success' => (bool) $latest,
+            'data' => $latest,
         ])->header('Cache-Control', 'no-store');
     }
-
 
     /**
      * API Endpoint to link an RFID UID to a specific asset.
@@ -223,7 +230,7 @@ class RfidController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Validasi pendaftaran gagal',
-                'errors' => $validator->errors()
+                'errors' => $validator->errors(),
             ], 400);
         }
 
@@ -232,10 +239,10 @@ class RfidController extends Controller
 
         $asset = Asset::where('asset_id', $assetId)->when($fromOutbox, fn ($query) => $query->lockForUpdate())->first();
 
-        if (!$asset) {
+        if (! $asset) {
             return response()->json([
                 'success' => false,
-                'message' => "Aset dengan ID Asset TI '{$assetId}' tidak ditemukan."
+                'message' => "Aset dengan ID Asset TI '{$assetId}' tidak ditemukan.",
             ], 404);
         }
 
@@ -244,6 +251,7 @@ class RfidController extends Controller
             || Asset::where('rfid_uid', $rfidUid)->whereKeyNot($asset->id)->exists()
         )) {
             $code = filled($asset->rfid_uid) && $asset->rfid_uid !== $rfidUid ? 'ASSET_ALREADY_PAIRED' : 'RFID_ALREADY_PAIRED';
+
             return response()->json(['success' => false, 'code' => $code, 'message' => 'RFID atau aset sudah dipasangkan.'], 409);
         }
 
@@ -286,7 +294,7 @@ class RfidController extends Controller
                 'floor' => $asset->floor,
                 'room' => $asset->room,
                 'current_user' => $asset->current_user,
-            ]
+            ],
         ];
         $this->publishScan($request, $responseData);
 
@@ -306,17 +314,17 @@ class RfidController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Validasi gagal',
-                'errors' => $validator->errors()
+                'errors' => $validator->errors(),
             ], 400);
         }
 
         $rfidUid = $request->input('rfid_uid');
         $asset = Asset::where('rfid_uid', $rfidUid)->first();
 
-        if (!$asset) {
+        if (! $asset) {
             return response()->json([
                 'success' => false,
-                'message' => 'RFID belum terdaftar.'
+                'message' => 'RFID belum terdaftar.',
             ], 404);
         }
 
@@ -338,7 +346,7 @@ class RfidController extends Controller
                 'building' => $asset->building ?? '-',
                 'floor' => $asset->floor ?? '-',
                 'current_user' => $asset->current_user ?? '-',
-            ]
+            ],
         ], 200);
     }
 
@@ -349,19 +357,19 @@ class RfidController extends Controller
     {
         $rfidUid = $request->query('rfid_uid') ?: $request->input('rfid_uid');
 
-        if (!$rfidUid) {
+        if (! $rfidUid) {
             return response()->json([
                 'success' => false,
-                'message' => 'RFID UID wajib dikirimkan.'
+                'message' => 'RFID UID wajib dikirimkan.',
             ], 400);
         }
 
         $asset = Asset::where('rfid_uid', $rfidUid)->first();
 
-        if (!$asset) {
+        if (! $asset) {
             return response()->json([
                 'success' => false,
-                'message' => "Aset dengan RFID UID '{$rfidUid}' tidak ditemukan."
+                'message' => "Aset dengan RFID UID '{$rfidUid}' tidak ditemukan.",
             ], 404);
         }
 
@@ -381,7 +389,7 @@ class RfidController extends Controller
                 'floor' => $asset->floor,
                 'room' => $asset->room,
                 'current_user' => $asset->current_user,
-            ]
+            ],
         ], 200);
     }
 
@@ -396,7 +404,7 @@ class RfidController extends Controller
 
         return response()->json([
             'success' => true,
-            'data' => $assets
+            'data' => $assets,
         ], 200);
     }
 
@@ -415,7 +423,7 @@ class RfidController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => 'Validasi sync gagal',
-                'errors' => $validator->errors()
+                'errors' => $validator->errors(),
             ], 400);
         }
 
@@ -427,7 +435,7 @@ class RfidController extends Controller
             if ($asset) {
                 // Skip if tag already registered to another asset to enforce uniqueness
                 $exists = Asset::where('rfid_uid', $item['rfid_uid'])->where('id', '!=', $asset->id)->exists();
-                if (!$exists && $asset->rfid_uid !== $item['rfid_uid']) {
+                if (! $exists && $asset->rfid_uid !== $item['rfid_uid']) {
                     $oldValues = ['rfid_uid' => $asset->rfid_uid, 'rfid_status' => $asset->rfid_status];
                     $asset->rfid_uid = $item['rfid_uid'];
                     $asset->rfid_status = 'aktif';
@@ -451,7 +459,7 @@ class RfidController extends Controller
 
         return response()->json([
             'success' => true,
-            'message' => "Sinkronisasi berhasil. {$updatedCount} aset diperbarui."
+            'message' => "Sinkronisasi berhasil. {$updatedCount} aset diperbarui.",
         ], 200);
     }
 
@@ -537,4 +545,3 @@ class RfidController extends Controller
         ]);
     }
 }
-
