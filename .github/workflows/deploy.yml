@@ -1,6 +1,7 @@
 name: CI/CD — Test & Deploy to AWS EC2
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - main
@@ -13,17 +14,21 @@ jobs:
   # JOB 1: Run automated tests
   # ─────────────────────────────────────────
   test:
-    name: 🧪 Run Tests
+    name: 🧪 Run Tests (PHP ${{ matrix.php }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ['8.3', '8.5']
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
 
-      - name: Setup PHP 8.2
+      - name: Setup PHP ${{ matrix.php }}
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.2'
+          php-version: ${{ matrix.php }}
           extensions: mbstring, bcmath, pdo, pdo_sqlite, sqlite3, xml, zip, gd, curl
           coverage: none
 
@@ -65,12 +70,14 @@ jobs:
           python -m unittest discover -s scripts/tests -v
 
       - name: Setup Node.js for frontend build
+        if: matrix.php == '8.5'
         uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: npm
 
       - name: Build frontend on GitHub runner
+        if: matrix.php == '8.5'
         run: |
           npm ci
           npm run build
@@ -78,6 +85,7 @@ jobs:
           tar -czf "$RUNNER_TEMP/frontend-build.tar.gz" -C public build
 
       - name: Upload frontend artifact
+        if: matrix.php == '8.5'
         uses: actions/upload-artifact@v4
         with:
           name: frontend-${{ github.sha }}
@@ -92,7 +100,7 @@ jobs:
     name: 🚀 Deploy to AWS EC2
     needs: test
     runs-on: ubuntu-latest
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && !contains(github.event.head_commit.message, '[skip deploy]')))
     concurrency:
       group: ec2-production
       cancel-in-progress: false
