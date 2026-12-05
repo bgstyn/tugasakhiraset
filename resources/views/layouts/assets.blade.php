@@ -1,3 +1,4 @@
+@include('layouts.favicon')
 <script>
     (() => {
         let preference;

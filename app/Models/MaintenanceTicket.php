@@ -11,6 +11,8 @@ class MaintenanceTicket extends Model
 {
     use HasFactory;
 
+    public const REPAIR_STATUSES = ['in_progress', 'waiting_sparepart'];
+
     protected $fillable = [
         'ticket_number',
         'asset_id',

@@ -11,7 +11,7 @@
             </summary>
             <dl class="maintenance-entry-fields">
                 @foreach(['diagnosis' => 'Diagnosis', 'cause' => 'Penyebab', 'action_taken' => 'Tindakan perbaikan', 'spareparts' => 'Suku cadang', 'notes' => 'Catatan tambahan'] as $field => $label)
-                    <div><dt>{{ $label }}</dt><dd>{{ $entry->$field ?: '—' }}</dd></div>
+                    <div><dt>{{ $label }}</dt><dd>{{ $entry->$field ?: '-' }}</dd></div>
                 @endforeach
             </dl>
             @if($entry->ticket)

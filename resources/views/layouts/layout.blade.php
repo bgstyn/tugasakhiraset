@@ -56,8 +56,8 @@
             <div class="ops-profile">
                 <span class="ops-profile-mark" aria-hidden="true">{{ mb_strtoupper(mb_substr(auth()->user()?->name ?? 'U', 0, 2)) }}</span>
                 <div class="ops-nav-label">
-                    <strong>{{ auth()->user()?->name ?? '—' }}</strong>
-                    <small>{{ auth()->user()?->position ?? auth()->user()?->role ?? '—' }}</small>
+                    <strong>{{ auth()->user()?->name ?? '-' }}</strong>
+                    <small>{{ auth()->user()?->position ?? auth()->user()?->role ?? '-' }}</small>
                 </div>
             </div>
             <form action="{{ route('logout') }}" method="POST">

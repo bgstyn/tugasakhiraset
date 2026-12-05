@@ -28,10 +28,10 @@
     <dl class="scanner-details ops-public-meta">
         <div><dt>Status</dt><dd>{{ $status }}</dd></div>
         <div><dt>No. inventaris</dt><dd>{{ $asset->government_inventory_number }}</dd></div>
-        <div><dt>Nomor seri</dt><dd>{{ $asset->serial_number ?: '—' }}</dd></div>
-        <div><dt>Kategori</dt><dd>{{ $asset->category ?: '—' }}</dd></div>
-        <div><dt>Merek dan model</dt><dd>{{ trim($asset->brand . ' ' . $asset->model) ?: '—' }}</dd></div>
-        <div><dt>Lokasi</dt><dd>{{ $location ?: '—' }}</dd></div>
+        <div><dt>Nomor seri</dt><dd>{{ $asset->serial_number ?: '-' }}</dd></div>
+        <div><dt>Kategori</dt><dd>{{ $asset->category ?: '-' }}</dd></div>
+        <div><dt>Merek dan model</dt><dd>{{ trim($asset->brand . ' ' . $asset->model) ?: '-' }}</dd></div>
+        <div><dt>Lokasi</dt><dd>{{ $location ?: '-' }}</dd></div>
     </dl>
 
     <a href="{{ route('tickets.public.create', $asset->id, false) }}" class="ops-button ops-button-primary">Laporkan kerusakan</a>

@@ -26,7 +26,7 @@ export function createScanHistory({ historyUrl, openedAt }, onResult) {
             for (const [label, value] of values) {
                 const cell = document.createElement('td');
                 cell.dataset.label = label;
-                cell.textContent = value || '—';
+                cell.textContent = value || '-';
                 tr.append(cell);
             }
             const cell = document.createElement('td');

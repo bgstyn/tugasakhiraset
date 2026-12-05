@@ -45,7 +45,7 @@ function renderLive() {
     setText(document.getElementById('rfid-live-title'), phase?.title || title);
     setText(document.getElementById('rfid-reader-status'), phase?.message || hint);
     setText(document.getElementById('rfid-device-state'), serverUnavailable ? 'Tidak dapat diperiksa' : device ? (device.online ? 'Pi online' : 'Pi offline') : 'Memeriksa…');
-    setText(document.getElementById('rfid-switch-mode'), device?.online ? ({ check: 'Cek', register: 'Daftar', invalid: 'Periksa switch' }[state?.mode] || '—') : '—');
+    setText(document.getElementById('rfid-switch-mode'), device?.online ? ({ check: 'Cek', register: 'Daftar', invalid: 'Periksa switch' }[state?.mode] || '-') : '-');
 }
 
 function setPhase(value, duration = 0) {

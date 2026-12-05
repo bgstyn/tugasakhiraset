@@ -23,7 +23,7 @@
                 <h3 class="text-lg font-semibold text-white">{{ $teknisi->name }}</h3>
                 <p class="text-xs text-slate-400">
                     <code class="px-1.5 py-0.5 bg-slate-800 border border-slate-700 rounded text-indigo-300 font-mono">{{ $teknisi->username }}</code>
-                    &mdash; Terdaftar {{ $teknisi->created_at->format('d M Y') }}
+                    - Terdaftar {{ $teknisi->created_at->format('d M Y') }}
                 </p>
             </div>
         </div>

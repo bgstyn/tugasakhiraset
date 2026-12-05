@@ -9,6 +9,7 @@ use App\Models\TicketComment;
 use App\Models\TicketHistory;
 use App\Models\User;
 use App\Services\AssetStatusApproval;
+use App\Services\MaintenanceAssetStatus;
 use App\Services\PublicUploads;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
@@ -218,6 +219,9 @@ class TicketController extends Controller
             }
             $previous = $ticket->status;
             $pending = false;
+            if (in_array($validated['status'], MaintenanceTicket::REPAIR_STATUSES, true)) {
+                app(MaintenanceAssetStatus::class)->markUnderRepair($asset);
+            }
             if ($validated['status'] === 'completed') {
                 $photos = $this->maintenancePhotos($request, $files);
                 MaintenanceLog::create([
@@ -225,7 +229,7 @@ class TicketController extends Controller
                     ...Arr::except($logbook, ['photo_before', 'photo_after']),
                     ...$photos, 'notes' => $validated['comment'] ?? null,
                 ]);
-                $pending = $this->restoreAssetAfterMaintenance($asset, $approvals, $logbook);
+                $pending = $this->restoreAssetAfterMaintenance($asset, $approvals, $logbook, $ticket->id);
             }
             $ticket->update(['status' => $validated['status']]);
             TicketHistory::create([
@@ -296,8 +300,15 @@ class TicketController extends Controller
         return $photos;
     }
 
-    private function restoreAssetAfterMaintenance(Asset $asset, AssetStatusApproval $approvals, array $log): bool
+    private function restoreAssetAfterMaintenance(Asset $asset, AssetStatusApproval $approvals, array $log, ?int $completedTicket = null): bool
     {
+        $repairStatus = app(MaintenanceAssetStatus::class);
+        if ($repairStatus->hasActiveRepair($asset, $completedTicket)) {
+            $repairStatus->markUnderRepair($asset);
+            session()->flash('info', 'Status aset tetap dalam perbaikan karena masih ada tiket yang dikerjakan atau menunggu suku cadang.');
+
+            return false;
+        }
         if ($asset->approvals()->where('status', 'pending')->exists() || str_starts_with($asset->status, 'pending_')) {
             return true;
         }

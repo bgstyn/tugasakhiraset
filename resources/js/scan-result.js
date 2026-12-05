@@ -8,7 +8,7 @@ export function setText(element, value) {
 export function formatStatus(value) {
     return ({ standby: 'Standby', digunakan: 'Digunakan', maintenance: 'Dalam perbaikan', rusak: 'Rusak',
         fraud: 'Hilang / investigasi', write_off: 'Write Off', pending_fraud_approval: 'Menunggu investigasi',
-        pending_write_off_approval: 'Menunggu persetujuan penghapusan' })[value] || value?.replaceAll('_', ' ') || '—';
+        pending_write_off_approval: 'Menunggu persetujuan penghapusan' })[value] || value?.replaceAll('_', ' ') || '-';
 }
 
 export function showScanStatus(text, tone = '') {
@@ -23,7 +23,7 @@ export function showResult(asset, detailUrl, message) {
         .filter(value => value && value !== '-').join(' / ');
     const values = { ...asset, location, status: formatStatus(asset.status) };
     result.querySelectorAll('[data-field]').forEach(field => {
-        setText(field, values[field.dataset.field] || '—');
+        setText(field, values[field.dataset.field] || '-');
     });
     document.getElementById('scan-detail-link').href = detailUrl.replace(/0$/, encodeURIComponent(asset.id));
     result.hidden = false;

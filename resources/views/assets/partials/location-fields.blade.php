@@ -20,10 +20,10 @@
     <select id="room" name="room" required class="asset-location-select w-full" data-asset-room aria-describedby="room-help">
         <option value="">Pilih ruangan</option>
         @if($legacyRoom)
-            <option value="{{ $asset->room }}" data-floor="{{ $asset->floor }}" @selected($selectedRoom === $asset->room)>{{ $asset->room }} — lokasi saat ini</option>
+            <option value="{{ $asset->room }}" data-floor="{{ $asset->floor }}" @selected($selectedRoom === $asset->room)>{{ $asset->room }} - lokasi saat ini</option>
         @endif
         @foreach($locations as $location)
-            <option value="{{ $location->kode_ruangan }}" data-floor="{{ $location->lantai }}" @selected($selectedRoom === $location->kode_ruangan)>{{ $location->kode_ruangan }} — {{ $location->nama_ruangan }} (Lantai {{ $location->lantai }})</option>
+            <option value="{{ $location->kode_ruangan }}" data-floor="{{ $location->lantai }}" @selected($selectedRoom === $location->kode_ruangan)>{{ $location->kode_ruangan }} - {{ $location->nama_ruangan }} (Lantai {{ $location->lantai }})</option>
         @endforeach
     </select>
     <p id="room-help" class="text-xs text-slate-400 mt-2">Pilihan mengikuti <a href="{{ route('locations.index') }}" class="underline">daftar lokasi</a>.</p>

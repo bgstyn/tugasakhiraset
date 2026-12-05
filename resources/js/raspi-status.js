@@ -7,7 +7,7 @@ let controller;
 let timer;
 
 function clearFields() {
-    Object.values(fields).forEach(field => { field.textContent = '—'; });
+    Object.values(fields).forEach(field => { field.textContent = '-'; });
 }
 
 function render(payload) {
@@ -17,9 +17,9 @@ function render(payload) {
     if (!payload.online || !status) {
         clearFields();
     } else {
-        fields.mode.textContent = modes[status.mode] || '—';
-        fields.camera.textContent = devices[status.camera] || '—';
-        fields.rfid.textContent = devices[status.rfid] || '—';
+        fields.mode.textContent = modes[status.mode] || '-';
+        fields.camera.textContent = devices[status.camera] || '-';
+        fields.rfid.textContent = devices[status.rfid] || '-';
         fields.pending.textContent = status.pending_count === null ? 'Tidak tersedia' : `${status.pending_count} transaksi`;
     }
     if (status) {

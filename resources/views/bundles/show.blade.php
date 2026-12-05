@@ -57,7 +57,7 @@
             <div>
                 <span class="text-xs text-slate-500 uppercase tracking-wider font-semibold">Lokasi</span>
                 <p class="text-slate-200 text-sm mt-1 font-medium">
-                    {{ $bundle->location ? $bundle->location->full_location : '—' }}
+                    {{ $bundle->location ? $bundle->location->full_location : '-' }}
                 </p>
             </div>
             <div>
@@ -119,7 +119,7 @@
                                 <span class="text-xs px-2 py-0.5 rounded bg-slate-800 border border-slate-700/60 text-slate-400">{{ $asset->category }}</span>
                             </td>
                             <td class="px-5 py-4 hidden lg:table-cell text-slate-400 text-xs">
-                                {{ $asset->room ?? '—' }}
+                                {{ $asset->room ?? '-' }}
                             </td>
                             <td class="px-5 py-4">
                                 @php

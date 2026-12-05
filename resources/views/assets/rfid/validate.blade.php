@@ -21,14 +21,14 @@
             <h2 id="rfid-live-title" tabindex="-1">Memeriksa pembaca</h2>
             <p id="rfid-reader-status">Menunggu status Raspberry Pi…</p>
         </div>
-        <div class="rfid-last-read"><span>UID terakhir diterima</span><output id="rfid-last-uid">—</output><time id="rfid-last-read-time">Belum ada kartu</time></div>
+        <div class="rfid-last-read"><span>UID terakhir diterima</span><output id="rfid-last-uid">-</output><time id="rfid-last-read-time">Belum ada kartu</time></div>
         <div id="rfid-inline-result" class="rfid-inline-result" hidden>
             <p id="scan-status" class="scanner-info" role="status" aria-live="polite" hidden></p>
             @include('assets.partials.scan-result', ['compact' => true])
         </div>
         <dl class="rfid-reader-meta">
             <div><dt>Perangkat</dt><dd id="rfid-device-state">Memeriksa…</dd></div>
-            <div><dt>Mode switch</dt><dd id="rfid-switch-mode">—</dd></div>
+            <div><dt>Mode switch</dt><dd id="rfid-switch-mode">-</dd></div>
         </dl>
         <details class="rfid-manual-entry">
             <summary>Masukkan UID secara manual</summary>
