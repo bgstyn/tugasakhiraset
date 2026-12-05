@@ -25,6 +25,7 @@
             $navigation = array_values(array_filter($navigation, fn ($item) => $item[0] !== 'bundles.index'));
         }
         $adminNavigation = [
+            ['admin.backups.index', 'Backup database', ['admin.backups.*'], 'M12 3v12m-4-4 4 4 4-4M4 15v5h16v-5'],
             ['admin.approvals.index', 'Persetujuan aset', ['admin.approvals.*'], 'M4 12l4 4L20 4m0 8v8H4V4h10'],
             ['admin.assets.bulk.create', 'Tambah aset massal', ['admin.assets.bulk.*'], 'M4 4h6v6H4zM4 14h6v6H4zM14 4h6v6h-6zm3 10v6m-3-3h6'],
             ['teknisi.index', 'Teknisi', ['teknisi.*'], 'M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2m16 0v-2a4 4 0 0 0-2-3.4M14 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z'],

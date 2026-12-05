@@ -1,16 +1,20 @@
 <?php
 
-use Illuminate\Support\Facades\Route;
-use App\Http\Controllers\AuthController;
-use App\Http\Controllers\StaffController;
-use App\Http\Controllers\DashboardController;
-use App\Http\Controllers\AssetController;
 use App\Http\Controllers\AssetApprovalController;
 use App\Http\Controllers\AssetBundleController;
-use App\Http\Controllers\LocationController;
-use App\Http\Controllers\TeknisiManagementController;
+use App\Http\Controllers\AssetController;
+use App\Http\Controllers\AuthController;
 use App\Http\Controllers\BulkAssetController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DatabaseBackupController;
+use App\Http\Controllers\LocationController;
+use App\Http\Controllers\RaspiStatusController;
+use App\Http\Controllers\RfidController;
+use App\Http\Controllers\ScanCheckHistoryController;
+use App\Http\Controllers\TeknisiManagementController;
 use App\Http\Controllers\TicketController;
+use App\Http\Middleware\EnsureAssetBundlesEnabled;
+use Illuminate\Support\Facades\Route;
 
 // ──────────────────────────────────────────────────────
 // Authentication Routes (Public)
@@ -32,22 +36,19 @@ Route::get('/', function () {
 // ──────────────────────────────────────────────────────
 Route::middleware(['auth', 'staff.session'])->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
-    Route::get('/raspi/status', [\App\Http\Controllers\RaspiStatusController::class, 'show'])->name('raspi.status');
+    Route::get('/raspi/status', [RaspiStatusController::class, 'show'])->name('raspi.status');
     Route::get('/assets/{asset}/qr/{format}', [AssetController::class, 'qrImage'])
         ->whereNumber('asset')->whereIn('format', ['png', 'svg'])->name('assets.qr');
 
     // QR Code Scanner Page & Live IoT Stream Routes
     Route::get('/assets/scan', [AssetController::class, 'scan'])->name('assets.scan');
     Route::post('/assets/scan/lookup', [AssetController::class, 'lookupAsset'])->name('assets.scan.lookup');
-    Route::get('/assets/scan/latest', [\App\Http\Controllers\RfidController::class, 'getLatestScan'])->name('assets.scan.latest');
-    Route::get('/assets/scan/history', [\App\Http\Controllers\ScanCheckHistoryController::class, 'index'])->name('assets.scan.history');
-    Route::get('/assets/scan/latest-rfid', [\App\Http\Controllers\RfidController::class, 'getLatestUid'])->name('assets.scan.latest-rfid');
-    Route::get('/assets/scan/proxy-stream', [\App\Http\Controllers\RfidController::class, 'getLiveStream'])->name('assets.scan.proxy-stream');
-    Route::get('/assets/scan/live-frame', [\App\Http\Controllers\RfidController::class, 'getLiveFrame'])->name('assets.scan.live-frame');
-    Route::get('/assets/scan/live-stream', [\App\Http\Controllers\RfidController::class, 'getLiveStream'])->name('assets.scan.live-stream');
-
-
-
+    Route::get('/assets/scan/latest', [RfidController::class, 'getLatestScan'])->name('assets.scan.latest');
+    Route::get('/assets/scan/history', [ScanCheckHistoryController::class, 'index'])->name('assets.scan.history');
+    Route::get('/assets/scan/latest-rfid', [RfidController::class, 'getLatestUid'])->name('assets.scan.latest-rfid');
+    Route::get('/assets/scan/proxy-stream', [RfidController::class, 'getLiveStream'])->name('assets.scan.proxy-stream');
+    Route::get('/assets/scan/live-frame', [RfidController::class, 'getLiveFrame'])->name('assets.scan.live-frame');
+    Route::get('/assets/scan/live-stream', [RfidController::class, 'getLiveStream'])->name('assets.scan.live-stream');
 
     // Generate Structured Code Asset
     Route::post('/assets/generate-code', [AssetController::class, 'generateCodeAsset'])->name('assets.generate-code');
@@ -84,7 +85,7 @@ Route::middleware(['auth', 'staff.session'])->group(function () {
 
     // Asset Bundle CRUD
     Route::resource('bundles', AssetBundleController::class)
-        ->middleware(\App\Http\Middleware\EnsureAssetBundlesEnabled::class);
+        ->middleware(EnsureAssetBundlesEnabled::class);
 
     // Approval Submission (all authenticated staff)
     Route::post('/approvals', [AssetApprovalController::class, 'store'])->name('approvals.store');
@@ -95,6 +96,8 @@ Route::middleware(['auth', 'staff.session'])->group(function () {
     // Admin-Only Routes
     // ──────────────────────────────────────────────────────
     Route::middleware(['admin'])->prefix('admin')->group(function () {
+        Route::get('/backups', [DatabaseBackupController::class, 'index'])->name('admin.backups.index');
+        Route::post('/backups/download', [DatabaseBackupController::class, 'download'])->middleware('throttle:2,1')->name('admin.backups.download');
         // Teknisi Management
         Route::resource('teknisi', TeknisiManagementController::class)->except(['show']);
         Route::patch('/teknisi/{teknisi}/reset-password', [TeknisiManagementController::class, 'resetPassword'])->name('teknisi.resetPassword');
@@ -103,7 +106,7 @@ Route::middleware(['auth', 'staff.session'])->group(function () {
         Route::get('/approvals', [AssetApprovalController::class, 'index'])->name('admin.approvals.index');
         Route::patch('/approvals/{approval}/approve', [AssetApprovalController::class, 'approve'])->name('admin.approvals.approve');
         Route::patch('/approvals/{approval}/reject', [AssetApprovalController::class, 'reject'])->name('admin.approvals.reject');
-        
+
         // Replacement Requests Management
         Route::patch('/replacements/{replacement}/approve', [AssetApprovalController::class, 'approveReplacement'])->name('admin.replacements.approve');
         Route::patch('/replacements/{replacement}/reject', [AssetApprovalController::class, 'rejectReplacement'])->name('admin.replacements.reject');

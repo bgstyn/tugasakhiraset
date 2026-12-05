@@ -1,6 +1,7 @@
 import './bootstrap';
 import './theme';
 import './notifications';
+import './asset-form';
 
 const sidebar = document.getElementById('app-sidebar');
 if (sidebar) import('./navigation');

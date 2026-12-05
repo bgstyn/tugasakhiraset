@@ -3,9 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Asset;
-use App\Models\Location;
 use App\Models\User;
-use App\Models\AssetHistory;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -18,6 +16,8 @@ class AssetTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        $this->travelTo(now()->setYear(2026));
 
         // Create an authenticated user with staff_it session data
         $this->user = User::factory()->create([

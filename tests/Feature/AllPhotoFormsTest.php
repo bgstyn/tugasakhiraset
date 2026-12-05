@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Asset;
 use App\Models\AssetApproval;
 use App\Models\AssetHistory;
+use App\Models\Location;
 use App\Models\MaintenanceLog;
 use App\Models\MaintenanceTicket;
 use App\Models\TicketHistory;
@@ -23,6 +24,7 @@ class AllPhotoFormsTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        Location::create(['kode_ruangan' => 'Lab', 'nama_ruangan' => 'Laboratorium', 'lantai' => 1]);
         Storage::fake('public');
         $this->actingAs(User::factory()->create(['role' => 'teknisi', 'position' => null, 'location' => null]));
     }

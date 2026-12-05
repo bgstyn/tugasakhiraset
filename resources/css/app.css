@@ -381,6 +381,11 @@ a.ops-metric:hover { border-color: #669489; }
     background: #ffffff; color: var(--ops-text); border: 1px solid #c5cedb; border-radius: 5px;
     font-size: 1rem; line-height: 1.4;
 }
+.ops-field select.asset-location-select {
+    appearance: none; padding-right: 40px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237d8795' stroke-width='1.8'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-position: right 12px center; background-size: 16px; background-repeat: no-repeat;
+}
 .ops-field :is(input, textarea)::placeholder { color: #667382; }
 .ops-field textarea { resize: vertical; }
 .ops-field [aria-invalid="true"] { border-color: #d63939; }

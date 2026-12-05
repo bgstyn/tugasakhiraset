@@ -32,6 +32,7 @@
 
         <form action="{{ route('assets.update', $asset->id) }}" method="POST" enctype="multipart/form-data" class="space-y-6">
             @csrf
+            @include('assets.partials.custodians')
             @method('PUT')
             
             <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 md:gap-6">
@@ -57,7 +58,7 @@
                         <select id="category" name="category" required
                             class="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-white outline-none transition appearance-none cursor-pointer">
                             <option value="" disabled class="bg-slate-900">Pilih Kategori...</option>
-                            @foreach(['Laptop', 'PC Desktop', 'Monitor', 'Printer / Scanner', 'Server', 'Networking', 'Aksesoris', 'Lainnya'] as $cat)
+                            @foreach($categories as $cat)
                                 <option value="{{ $cat }}" class="bg-slate-900" {{ old('category', $asset->category) == $cat ? 'selected' : '' }}>{{ $cat }}</option>
                             @endforeach
                         </select>
@@ -80,7 +81,7 @@
                 <!-- Year -->
                 <div>
                     <label for="year" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-2">Tahun Pembelian / Pengadaan</label>
-                    <input type="number" id="year" name="year" required value="{{ old('year', $asset->year) }}" min="2000" max="{{ date('Y') + 10 }}"
+                    <input type="number" id="year" name="year" required value="{{ old('year', $asset->year) }}" min="2000" max="{{ date('Y') + 50 }}"
                         class="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-white placeholder-slate-500 outline-none transition"
                         placeholder="Contoh: 2026">
                 </div>
@@ -88,7 +89,7 @@
                 <!-- Current User -->
                 <div class="md:col-span-2 lg:col-span-2">
                     <label for="current_user" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-2">User Saat Ini (Pegawai/Staf)</label>
-                    <input type="text" id="current_user" name="current_user" value="{{ old('current_user', $asset->current_user) }}"
+                    <input type="text" id="current_user" name="current_user" list="asset-custodians" value="{{ old('current_user', $asset->current_user) }}"
                         class="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-white placeholder-slate-500 outline-none transition"
                         placeholder="Nama Pegawai yang memegang (Kosongkan jika Standby)">
                 </div>
@@ -101,29 +102,7 @@
                         placeholder="Contoh: PF2B9XXX">
                 </div>
 
-                <!-- Building -->
-                <div>
-                    <label for="building" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-2">Gedung</label>
-                    <input type="text" id="building" name="building" required value="{{ old('building', $asset->building) }}"
-                        class="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-white placeholder-slate-500 outline-none transition"
-                        placeholder="Contoh: Gedung TI">
-                </div>
-
-                <!-- Floor -->
-                <div>
-                    <label for="floor" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-2">Lantai</label>
-                    <input type="text" id="floor" name="floor" required value="{{ old('floor', $asset->floor) }}"
-                        class="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-white placeholder-slate-500 outline-none transition"
-                        placeholder="Contoh: 1, 2, 3">
-                </div>
-
-                <!-- Room -->
-                <div>
-                    <label for="room" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-2">Ruangan</label>
-                    <input type="text" id="room" name="room" required value="{{ old('room', $asset->room) }}"
-                        class="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-white placeholder-slate-500 outline-none transition"
-                        placeholder="Contoh: E310">
-                </div>
+                @include('assets.partials.location-fields')
 
                 <!-- Brand -->
                 <div>

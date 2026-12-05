@@ -37,6 +37,6 @@ class Location extends Model
      */
     public function assets(): HasMany
     {
-        return $this->hasMany(Asset::class);
+        return $this->hasMany(Asset::class, 'room', 'kode_ruangan');
     }
 }

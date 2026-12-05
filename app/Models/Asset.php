@@ -17,6 +17,9 @@ class Asset extends Model
         'rusak' => 'Rusak', 'fraud' => 'Hilang / investigasi', 'write_off' => 'Write Off',
     ];
 
+    /** Only full asset forms explicitly choose a destination alongside status. */
+    public bool $preserveLocationOnStatusChange = false;
+
     protected $fillable = [
         'name',
         'asset_id',
@@ -43,26 +46,7 @@ class Asset extends Model
 
         static::saving(function ($asset) {
             if (empty($asset->asset_id)) {
-                $year = $asset->year ?? date('Y');
-                $prefix = 'TIPNP-'.$year;
-
-                // Retrieve the latest sequence for the given year
-                $latestAsset = self::where('asset_id', 'like', $prefix.'-%')
-                    ->orderBy('asset_id', 'desc')
-                    ->first();
-
-                $nextNum = 1;
-                if ($latestAsset && preg_match('/-(\d+)$/', $latestAsset->asset_id, $matches)) {
-                    $nextNum = (int) $matches[1] + 1;
-                }
-
-                $code = $prefix.'-'.str_pad($nextNum, 4, '0', STR_PAD_LEFT);
-                while (self::where('asset_id', $code)->exists()) {
-                    $nextNum++;
-                    $code = $prefix.'-'.str_pad($nextNum, 4, '0', STR_PAD_LEFT);
-                }
-
-                $asset->asset_id = $code;
+                $asset->asset_id = self::nextInventoryCode();
             }
         });
 
@@ -75,17 +59,19 @@ class Asset extends Model
                 $newStatus = $asset->status;
                 if ($newStatus === 'standby' || $newStatus === 'rusak') {
                     $asset->current_user = null;
-                    $asset->building = 'Gedung TI';
-                    $asset->floor = '1';
-                    $asset->room = 'Gudang Jurusan';
-                } elseif ($newStatus === 'fraud') {
-                    $asset->building = 'Gedung TI';
-                    $asset->floor = '1';
-                    $asset->room = 'Gudang Investigasi';
-                } elseif ($newStatus === 'write_off') {
-                    $asset->building = 'Gedung TI';
-                    $asset->floor = '1';
-                    $asset->room = 'Gudang Arsip';
+                }
+                if (! $asset->preserveLocationOnStatusChange) {
+                    $destination = match ($newStatus) {
+                        'standby', 'rusak' => 'Gudang Jurusan',
+                        'fraud' => 'Gudang Investigasi',
+                        'write_off' => 'Gudang Arsip',
+                        default => null,
+                    };
+                    if ($destination !== null) {
+                        $asset->building = 'Gedung TI';
+                        $asset->floor = '1';
+                        $asset->room = $destination;
+                    }
                 }
             }
 
@@ -127,6 +113,17 @@ class Asset extends Model
                 throw new \Exception('Aset dengan status Write Off bersifat arsip permanen dan tidak boleh dihapus.');
             }
         });
+    }
+
+    /** Advisory code; the unique database index remains the final duplicate guard. */
+    public static function nextInventoryCode(int $offset = 0): string
+    {
+        $prefix = 'TIPNP-'.now()->year.'-';
+        $latest = self::where('asset_id', 'like', $prefix.'%')
+            ->orderByRaw('LENGTH(asset_id) DESC')->orderByDesc('asset_id')->value('asset_id');
+        $next = $latest && preg_match('/-(\d+)$/', $latest, $matches) ? (int) $matches[1] + 1 : 1;
+
+        return $prefix.str_pad($next + $offset, 4, '0', STR_PAD_LEFT);
     }
 
     public function validateStatusTransition(string $status): void

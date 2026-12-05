@@ -51,7 +51,7 @@
         <div class="p-6 border-b border-slate-800/60 flex items-center justify-between">
             <div>
                 <h4 class="font-bold text-white text-base">Daftar Unit Aset IT Baru</h4>
-                <p class="text-xs text-slate-400 mt-0.5">Lengkapi Nomor Inventaris Kementerian dan Serial Number untuk masing-masing unit.</p>
+                <p class="text-xs text-slate-400 mt-0.5">Lengkapi nomor inventaris dan serial number setiap unit. ID mengikuti tahun pendaftaran saat disimpan; nomor pratinjau dapat berubah.</p>
             </div>
             <span class="px-3 py-1 bg-slate-950 border border-slate-800 text-slate-400 text-xs font-semibold rounded-xl">
                 {{ count($previewItems) }} Unit Terdaftar

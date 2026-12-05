@@ -21,7 +21,7 @@ sudo mkdir -p storage/logs storage/framework/{cache,sessions,views} storage/app/
 sudo chown -R "$USER:$USER" storage bootstrap/cache
 set_writable_permissions() {
     # Keep existing private snapshots private throughout deployment, including failures.
-    sudo find storage -path storage/app/private/schema-backups -prune -o -exec chmod 775 {} +
+    sudo find storage \( -path storage/app/private/schema-backups -o -path storage/app/private/database-backups \) -prune -o -exec chmod 775 {} +
     sudo chmod -R 775 bootstrap/cache
 }
 set_writable_permissions
@@ -30,10 +30,12 @@ chmod 664 storage/logs/laravel.log
 restore_permissions() {
     sudo chown -R www-data:www-data storage bootstrap/cache
     set_writable_permissions
-    if [ -d storage/app/private/schema-backups ]; then
-        sudo find storage/app/private/schema-backups -type d -exec chmod 700 {} +
-        sudo find storage/app/private/schema-backups -type f -exec chmod 600 {} +
-    fi
+    for private_directory in storage/app/private/schema-backups storage/app/private/database-backups; do
+        if [ -d "$private_directory" ]; then
+            sudo find "$private_directory" -type d -exec chmod 700 {} +
+            sudo find "$private_directory" -type f -exec chmod 600 {} +
+        fi
+    done
 }
 trap restore_permissions EXIT
 

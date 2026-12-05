@@ -11,6 +11,7 @@ use App\Services\AssetQrCode;
 use App\Services\AssetStatusApproval;
 use App\Services\PublicUploads;
 use App\Services\ScanCheckHistory;
+use App\Support\AssetForm;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
@@ -132,16 +133,20 @@ class AssetController extends Controller
      */
     public function create()
     {
-        $locations = Location::orderBy('lantai')->orderBy('kode_ruangan')->get();
-
-        return view('assets.create', compact('locations'));
+        return view('assets.create', AssetForm::options());
     }
 
     /**
-     * Store a newly created asset in storage.
+     * Preview the next registration code without reserving it.
      */
+    public function generateCodeAsset()
+    {
+        return response()->json(['asset_id' => Asset::nextInventoryCode()]);
+    }
+
     public function store(Request $request, PublicUploads $uploads)
     {
+        AssetForm::resolveLocation($request);
         $validated = $request->validate([
             'name' => 'required|string|max:150',
             'government_inventory_number' => 'required|string|unique:assets,government_inventory_number|max:100',
@@ -207,10 +212,9 @@ class AssetController extends Controller
      */
     public function edit(Asset $asset)
     {
-        $locations = Location::orderBy('lantai')->orderBy('kode_ruangan')->get();
         $pendingStatusApproval = $asset->approvals()->where('status', 'pending')->first();
 
-        return view('assets.edit', compact('asset', 'locations', 'pendingStatusApproval'));
+        return view('assets.edit', AssetForm::options() + compact('asset', 'pendingStatusApproval'));
     }
 
     /**
@@ -218,6 +222,7 @@ class AssetController extends Controller
      */
     public function update(Request $request, Asset $asset, AssetStatusApproval $approvals, PublicUploads $uploads)
     {
+        AssetForm::resolveLocation($request, $asset);
         $validated = $request->validate([
             'name' => 'required|string|max:150',
             'government_inventory_number' => 'required|string|unique:assets,government_inventory_number,'.$asset->id.'|max:100',
@@ -256,6 +261,7 @@ class AssetController extends Controller
                 $changes['photo'] = 'storage/'.$files->store($request->file('photo'), 'assets', 'photo');
             }
             $oldValues = $asset->only(array_keys($changes));
+            $asset->preserveLocationOnStatusChange = true;
             $asset->update($changes);
             AssetHistory::create([
                 'asset_id' => $asset->id, 'asset_name' => $asset->name, 'action' => 'update',

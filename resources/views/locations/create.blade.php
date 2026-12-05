@@ -50,11 +50,14 @@
                 </div>
 
                 <!-- Floor / Lantai -->
-                <div>
+                <div class="ops-field">
                     <label for="lantai" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-2">Lantai</label>
-                    <input type="number" id="lantai" name="lantai" required value="{{ old('lantai') }}" min="1" max="10"
-                        class="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-white placeholder-slate-500 outline-none transition"
-                        placeholder="Contoh: 1, 2, 3 (terisi otomatis dari kode ruangan)">
+                    <select id="lantai" name="lantai" required class="asset-location-select w-full">
+                        <option value="">Pilih lantai</option>
+                        @for($floor = 1; $floor <= 10; $floor++)
+                            <option value="{{ $floor }}" @selected((string) old('lantai') === (string) $floor)>Lantai {{ $floor }}</option>
+                        @endfor
+                    </select>
                 </div>
             </div>
 
@@ -69,21 +72,4 @@
         </form>
     </div>
 </div>
-@endsection
-
-@section('scripts')
-<script>
-    document.addEventListener('DOMContentLoaded', function() {
-        const kodeInput = document.getElementById('kode_ruangan');
-        const lantaiInput = document.getElementById('lantai');
-
-        kodeInput.addEventListener('input', function() {
-            // Find the first digit in the room code
-            const match = kodeInput.value.match(/[A-Za-z](\d)/);
-            if (match) {
-                lantaiInput.value = match[1];
-            }
-        });
-    });
-</script>
 @endsection

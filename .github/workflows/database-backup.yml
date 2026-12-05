@@ -1,0 +1,75 @@
+name: Encrypted database backup
+
+on:
+  workflow_dispatch:
+  schedule:
+    # 19:00 UTC = 02:00 WIB the following day. GitHub schedules may be delayed.
+    - cron: '0 19 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-database-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: ec2-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Prepare verified SSH connection
+        env:
+          SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          test -n "$SSH_KEY"
+          test -n "$KNOWN_HOSTS"
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/backup_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/backup_known_hosts
+
+      - name: Dump and encrypt database
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USERNAME: ${{ secrets.EC2_USERNAME }}
+          EC2_APP_PATH: ${{ secrets.EC2_APP_PATH }}
+        run: |
+          set -euo pipefail
+          umask 077
+          export GNUPGHOME="$RUNNER_TEMP/backup-gnupg"
+          mkdir -m 700 "$GNUPGHOME"
+          mkdir -p "$RUNNER_TEMP/database-backup"
+          recipient=C7134FC65D97A6491CB2419A1852B960BD70D056
+          gpg --batch --import scripts/backup-recipient.asc
+          archive="$RUNNER_TEMP/database-backup/inventaris-ti-$(date -u +%Y%m%dT%H%M%SZ).sql.gz.gpg"
+          printf -v command 'cd -- %q && sudo -n -u www-data php -d display_errors=stderr artisan database:backup --stdout --no-ansi' "${EC2_APP_PATH:-/var/www/asset_management}"
+          ssh -T -i ~/.ssh/backup_key -o BatchMode=yes -o StrictHostKeyChecking=yes \
+            -o UserKnownHostsFile=~/.ssh/backup_known_hosts -o ConnectTimeout=15 \
+            "$EC2_USERNAME@$EC2_HOST" "$command" \
+            | gpg --batch --yes --trust-model always --recipient "$recipient" --encrypt --output "$archive"
+          test -s "$archive"
+          cd "$RUNNER_TEMP/database-backup"
+          sha256sum *.gpg > SHA256SUMS
+
+      - name: Store encrypted backup for 30 days
+        uses: actions/upload-artifact@v4
+        with:
+          name: database-backup-${{ github.run_id }}
+          path: ${{ runner.temp }}/database-backup/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Remove runner SSH credentials
+        if: always()
+        run: rm -f ~/.ssh/backup_key ~/.ssh/backup_known_hosts
