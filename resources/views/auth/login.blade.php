@@ -16,12 +16,6 @@
                 <h1>Asset Management<br>Information System</h1>
                 <p>Kelola aset teknologi informasi, pantau statusnya, dan temukan riwayatnya dalam satu sistem.</p>
             </div>
-            <div class="login-visual-note">
-                <span class="login-note-icon" aria-hidden="true">
-                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h11A2.5 2.5 0 0 1 20 7.5v9a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5z"/><path d="M8 9h8M8 12h5M8 15h3"/><path d="m16.5 14.5 1.2 1.2 2.3-2.5"/></svg>
-                </span>
-                <span><strong>Informasi aset, lebih teratur.</strong><small>Data inventaris mudah ditelusuri oleh staf dan teknisi.</small></span>
-            </div>
             <div class="login-visual-footer"><span>INVENTARIS TEKNOLOGI INFORMASI</span><span class="login-footer-dot" aria-hidden="true"></span><span>PADANG</span></div>
         </div>
     </aside>
