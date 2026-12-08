@@ -12,27 +12,18 @@
                 <img src="{{ asset('images/logo-ti-white.png') }}" width="188" height="62" alt="Teknologi Informasi, Politeknik Negeri Padang">
             </a>
             <div class="login-copy">
-                <span class="login-eyebrow">POLITEKNIK NEGERI PADANG</span>
                 <h1>Asset Management<br>Information System</h1>
-                <p>Kelola aset teknologi informasi, pantau statusnya, dan temukan riwayatnya dalam satu sistem.</p>
             </div>
-            <div class="login-visual-footer"><span>INVENTARIS TEKNOLOGI INFORMASI</span><span class="login-footer-dot" aria-hidden="true"></span><span>PADANG</span></div>
         </div>
     </aside>
 
     <div class="login-panel">
         <div class="login-panel-top">
-            <span class="login-panel-label">PORTAL STAF</span>
             @include('partials.theme-toggle')
         </div>
         <div class="login-form-wrap">
-            <div class="login-form-brand" aria-hidden="true">
-                <img src="{{ asset('images/logo-ti-white.png') }}" width="138" height="46" alt="">
-            </div>
             <header class="login-heading">
-                <span class="login-kicker">Selamat datang kembali</span>
-                <h2 id="login-title">Masuk ke akun Anda</h2>
-                <p>Gunakan akun staf atau teknisi untuk melanjutkan.</p>
+                <h2 id="login-title">Masuk</h2>
             </header>
 
             <form action="{{ route('login') }}" method="POST" class="ops-form login-form" id="loginForm">
@@ -55,9 +46,7 @@
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6 6 6-6 6"/></svg>
                 </button>
             </form>
-            <p class="login-secure-note"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="4.5" y="10" width="15" height="10" rx="2"/><path stroke-linecap="round" d="M8 10V7a4 4 0 1 1 8 0v3m-4 4v2"/></svg> Akses khusus staf dan teknisi terdaftar</p>
         </div>
-        <footer class="login-panel-footer"><span>© {{ date('Y') }} Jurusan Teknologi Informasi</span><span>Politeknik Negeri Padang</span></footer>
     </div>
 </section>
 @endsection
