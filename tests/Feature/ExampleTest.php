@@ -26,7 +26,14 @@ class ExampleTest extends TestCase
     public function test_login_page_is_accessible(): void
     {
         $response = $this->get(route('login'));
-        $response->assertStatus(200);
+        $response->assertOk()
+            ->assertSee('class="login-visual"', false)
+            ->assertSee('class="login-panel"', false)
+            ->assertSee('Asset Management', false)
+            ->assertSee('Masuk ke akun Anda')
+            ->assertSee('images/login-asset-visual.svg', false)
+            ->assertSee('name="username"', false)
+            ->assertSee('name="password"', false);
     }
 
     /**

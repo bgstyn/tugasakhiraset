@@ -7,8 +7,9 @@
     @include('layouts.assets')
     @yield('styles')
 </head>
-<body class="ops-public">
+<body class="ops-public {{ request()->routeIs('login') ? 'ops-public-login' : '' }}">
     <a class="ops-skip" href="#main-content">Lewati ke konten</a>
+    @unless(request()->routeIs('login'))
     <header class="ops-public-bar">
         <div>
             <div class="ops-brand">
@@ -27,10 +28,13 @@
             </div>
         </div>
     </header>
+    @endunless
     <main id="main-content" class="ops-public-content" tabindex="-1">
         @yield('content')
     </main>
+    @unless(request()->routeIs('login'))
     <footer class="ops-public-footer">Jurusan Teknologi Informasi · Politeknik Negeri Padang</footer>
+    @endunless
     @include('partials.notifications')
     @yield('scripts')
 </body>
