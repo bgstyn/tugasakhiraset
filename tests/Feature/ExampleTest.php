@@ -30,7 +30,7 @@ class ExampleTest extends TestCase
             ->assertSee('class="login-visual"', false)
             ->assertSee('class="login-panel"', false)
             ->assertSee('Asset Management', false)
-            ->assertSee('Masuk ke akun Anda')
+            ->assertSee('id="login-title"', false)
             ->assertSee('images/login-asset-visual.svg', false)
             ->assertSee('name="username"', false)
             ->assertSee('name="password"', false);
