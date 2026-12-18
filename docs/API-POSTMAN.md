@@ -2,13 +2,74 @@
 
 Panduan ini memuat seluruh 10 endpoint `/api`, cara login untuk menguji endpoint web, dan pengujian langsung dari terminal Raspberry Pi. CRUD aset, lokasi, tiket, dan persetujuan melayani formulir web dan tidak memiliki REST API tersendiri.
 
-## Persiapan Postman
+Mulai dari [tes koneksi dan token](#2-kirim-request-pertama), lanjut ke [scan QR dan RFID](#4-scan-qr-atau-rfid), atau langsung ke [terminal Raspberry Pi](#pengujian-dari-terminal-raspberry-pi).
 
-1. Buat environment di Postman lalu pilih environment tersebut. Isi `base_url` dengan alamat Laravel tanpa akhiran `/api` atau garis miring di akhir. Untuk aplikasi lokal, contoh alamatnya `http://127.0.0.1:8773`. Sesuaikan dengan port server yang berjalan.
-2. Isi `rfid_api_token` dengan nilai `RFID_API_TOKEN` pada server Laravel yang sedang diuji. Simpan nilainya di Postman lokal. Siapkan kode inventaris, UID aktif, dan ID numerik aset demo dari halaman detail.
-3. Buat request `GET {{base_url}}/api/rfid/sync`. Tambahkan header `Accept: application/json` dan `X-API-Token: {{rfid_api_token}}`, lalu klik **Send**. Hasil normal adalah `200` dengan daftar pasangan RFID di `data`.
-4. Untuk request JSON, pilih **Body → raw → JSON**, lalu isi dengan salah satu contoh di bawah. Untuk query seperti `rfid_uid`, isi melalui tab **Params**. Untuk upload JPEG, pilih **Body → form-data** dan atur field `frame` sebagai **File**.
-5. Gunakan aset demo lokal atau staging untuk pairing, sinkronisasi, dan perubahan status. Cek yang berhasil pun menambah riwayat. Heartbeat, frame, dan UID simulasi mengganti data terbaru yang terlihat di dashboard.
+## Pengujian di Postman
+
+### 1. Buat dan pilih environment
+
+1. Buka aplikasi **Postman Desktop** dan pilih workspace yang akan dipakai.
+2. Klik **+** di sidebar, lalu pilih **Environments**. Beri nama `Inventaris TI - Uji`.
+3. Di baris bawah tabel environment, klik **Add variable**. Isi kolom **Variable** dengan `base_url`.
+4. Isi kolom **Value** dengan alamat Laravel tanpa akhiran `/api` atau garis miring di akhir. Contoh lokal di komputer yang menjalankan Laravel adalah `http://127.0.0.1:8773`. Gunakan alamat yang sesuai dengan server yang ingin diuji.
+5. Klik **Add variable** lagi. Isi **Variable** dengan `rfid_api_token` dan **Value** dengan nilai `RFID_API_TOKEN` pada server itu. Klik ikon **Secure** agar nilainya disamarkan. Pada versi Postman yang menampilkan **Current value** dan **Initial value**, isi **Current value**. Simpan token di nilai lokal saja.
+6. Klik selector environment di kanan atas, lalu pilih **Inventaris TI - Uji**. Siapkan kode inventaris, UID aktif, dan ID numerik aset demo untuk langkah berikutnya. [Environment Postman](https://learning.postman.com/docs/use/send-requests/variables/managing-environments) · [Variabel environment](https://learning.postman.com/docs/use/send-requests/variables/environment-variables)
+
+Gunakan aset demo di lokal atau staging untuk pairing, sinkronisasi, dan perubahan status. Cek yang berhasil menambah riwayat. Heartbeat, frame, dan UID simulasi mengganti data terbaru yang terlihat di dashboard.
+
+### 2. Kirim request pertama
+
+1. Klik **+** di area tab Postman, lalu pilih **HTTP**.
+2. Pilih metode **GET** di sebelah kiri kolom URL.
+3. Isi URL dengan `{{base_url}}/up`, lalu klik **Send**. Di panel respons, pastikan status `200`. Ini menunjukkan aplikasi dapat dijangkau dari Postman.
+4. Buka tab request HTTP baru, pilih **GET**, lalu isi URL `{{base_url}}/api/rfid/sync`.
+5. Klik tab **Headers**. Isi dua baris berikut dan pastikan kotak di kiri setiap baris tercentang.
+
+   | Key | Value |
+   | --- | --- |
+   | `Accept` | `application/json` |
+   | `X-API-Token` | `{{rfid_api_token}}` |
+
+6. Klik tab **Settings** pada request, lalu aktifkan **Disable cookie jar** untuk memastikan pengujian memakai token perangkat. Klik **Send**.
+7. Di panel respons, lihat status di atas **Body**. Hasil normal adalah `200 OK` dengan `"success": true` dan array `data`. Array kosong berarti belum ada aset dengan UID, bukan kegagalan koneksi.
+8. Untuk menguji penolakan autentikasi, hapus centang baris `X-API-Token` pada request tersebut, pastikan tab **Authorization** menggunakan **No Auth**, lalu klik **Send**. Harapkan `401`. Centang kembali header token sebelum meneruskan. [Request HTTP](https://learning.postman.com/docs/use/send-requests/create-requests/request-basics) · [Cookie jar Postman](https://learning.postman.com/docs/use/send-requests/response-data/cookies)
+
+### 3. Cari aset dan validasi UID
+
+1. Buka request HTTP baru dengan metode **GET** dan URL `{{base_url}}/api/rfid/asset`. Tambahkan kedua header dari langkah 2.
+2. Klik tab **Params**. Pada baris baru, isi **Key** dengan `rfid_uid` dan **Value** dengan UID aktif milik aset uji. Klik **Send**.
+3. Di **Body** respons, cocokkan `data.asset_id` dan `data.rfid_status`. Ulangi dengan UID yang tidak terdaftar untuk melihat `404`, lalu kembalikan UID aktif.
+4. Buka request baru. Pilih **POST**, isi `{{base_url}}/api/rfid/validate`, dan tambahkan kedua header perangkat.
+5. Klik **Body**, pilih **raw**, lalu ubah jenisnya dari **Text** ke **JSON**. Salin contoh [validasi RFID](#contoh-request-yang-bisa-disalin) dan ganti UID-nya. Klik **Send**.
+6. Cocokkan hasilnya. `200` berarti UID aktif, `404` berarti UID belum terdaftar, dan `409 RFID_INACTIVE` berarti tag ada tetapi nonaktif. [Params dan Body di Postman](https://learning.postman.com/docs/use/send-requests/create-requests/parameters)
+
+### 4. Scan QR atau RFID
+
+1. Buka request HTTP baru, pilih **POST**, lalu isi URL `{{base_url}}/api/rfid-scan`.
+2. Di **Headers**, tambahkan dua header perangkat dan tambahkan `Idempotency-Key` dengan nilai `{{$guid}}`.
+3. Di **Body → raw → JSON**, salin contoh **Scan QR** di bawah dan ganti `ASET-DEMO-01` dengan kode inventaris yang aktif. Untuk scan RFID, gunakan body dengan `rfid_uid` saja.
+4. Klik **Send**. Di respons `200`, cocokkan `data.asset_id`, lalu lihat `source`, `scan_id`, dan `history.id`.
+5. Buka request baru, pilih **GET**, isi `{{base_url}}/api/rfid/latest-scan`, tambahkan kedua header perangkat, dan klik **Send** dalam sekitar 120 detik. Cocokkan `data.scan_id` dengan hasil sebelumnya. Pi yang sedang aktif bisa memasukkan scan lain sebagai hasil terbaru.
+6. Untuk uji pengiriman ulang, edit `Idempotency-Key` pada tab scan menjadi **satu UUID tetap yang baru**. Di PowerShell, generate nilainya dengan `[guid]::NewGuid().ToString()`. Kirim body yang sama dua kali. Pastikan `scan_id` dan `history.id` sama, lalu ubah kode aset sambil mempertahankan UUID dan klik **Send** lagi. Harapkan `409`. Kembalikan header ke `{{$guid}}` setelah selesai.
+
+### 5. Uji UID mentah, heartbeat, dan kamera
+
+| Yang diuji | Klik dan isi di Postman | Hasil yang dicek |
+| --- | --- | --- |
+| UID mentah | Buka **+ → HTTP**. Pilih **POST**, isi `{{base_url}}/api/rfid/read`, tambahkan dua header perangkat di **Headers**, lalu pilih **Body → raw → JSON**. Isi contoh **Kirim UID mentah** di bawah dan klik **Send**. | `200` dengan `success: true`. Setelah login web, ambil `GET /assets/scan/latest-rfid` dalam sekitar 30 detik untuk melihat UID. |
+| Heartbeat | Buka **+ → HTTP**. Pilih **POST**, isi `{{base_url}}/api/raspi/heartbeat`, tambahkan dua header perangkat, lalu pilih **Body → raw → JSON**. Isi contoh **Heartbeat** di bawah dan klik **Send**. | `200` dengan `success: true`. Setelah login web, lihat `online: true` dari `GET /raspi/status` dalam 35 detik. |
+| Upload JPEG | Buka **+ → HTTP**. Pilih **POST**, isi `{{base_url}}/api/raspi/frame`, dan tambahkan dua header perangkat. Klik **Body → form-data**. Isi **Key** dengan `frame`, buka pilihan jenis pada baris itu dan klik **File**. Pada kolom **Value**, pilih file JPEG lokal maksimal 512 KiB, lalu klik **Send**. | `200` dengan `success: true`. Setelah login web, panggil `GET /assets/scan/live-frame` dalam 15 detik. Periksa `Content-Type: image/jpeg` dan `X-Raspi-Status: online`. |
+
+Siapkan tab endpoint web terlebih dahulu sebelum mengirim simulasi karena datanya berumur pendek. Pada upload JPEG, biarkan Postman mengisi `Content-Type` untuk multipart. [Mengirim file lewat form-data](https://learning.postman.com/docs/use/send-requests/create-requests/parameters#form-data)
+
+### 6. Uji pairing dan sinkronisasi pada aset demo
+
+1. Buka **+ → HTTP**, pilih **POST**, lalu isi `{{base_url}}/api/rfid/register`.
+2. Klik **Headers** dan masukkan kedua header perangkat serta `Idempotency-Key: {{$guid}}`.
+3. Klik **Body → raw → JSON**. Salin contoh **Pairing RFID** di bawah, ganti kode dengan aset demo yang belum berpasangan, dan ganti UID dengan UID demo yang belum digunakan. Klik **Send**. Setelah mendapat `200`, periksa pasangan baru lewat langkah 3.
+4. Buka request baru. Pilih **POST** dan isi `{{base_url}}/api/rfid/sync`. Klik **Headers** dan tambahkan kedua header perangkat.
+5. Klik **Body → raw → JSON**. Salin contoh **Sinkronisasi RFID** di bawah. Gunakan aset demo lain dan UID yang belum digunakan. Klik **Send**.
+6. Lihat jumlah pembaruan di `message`. Cocokkan hasilnya lewat `GET /api/rfid/sync`. Request terakhir ini memakai **GET** dan tab **Body** dibiarkan **none**.
 
 ## API perangkat Raspberry Pi
 
@@ -86,10 +147,39 @@ Pilihan `mode` adalah `check`, `register`, dan `invalid`. Pilihan `camera` dan `
 
 ## Endpoint web dengan sesi login
 
-1. Aktifkan penyimpanan cookie Postman untuk host aplikasi. Kirim `GET {{base_url}}/login` dengan `Accept: text/html`. Di HTML respons, cari nilai input tersembunyi `name="_token"`.
-2. Kirim `POST {{base_url}}/login`. Di **Body → x-www-form-urlencoded**, isi `username`, `password`, dan `_token` dengan nilai dari form. Pakai `Accept: text/html`. Untuk melihat respons `302`, matikan **Follow redirects** pada request ini. Periksa header `Location`. Login sukses umumnya mengarah ke `/dashboard`.
-3. Kirim `GET {{base_url}}/dashboard` menggunakan cookie dari login. Dari HTML, salin nilai `content` tag `<meta name="csrf-token">`. Pakai nilai ini pada header `X-CSRF-TOKEN` untuk POST dan PATCH web berikutnya. Gunakan host yang konsisten supaya cookie sesi dikirim.
-4. Coba `GET {{base_url}}/raspi/status` dengan `Accept: application/json`. Untuk uji cek QR dari web, gunakan `POST /assets/scan/lookup` dengan body `{"code":"ASET-DEMO-01"}` dan header CSRF. Akhiri sesi melalui `POST /logout` jika diperlukan.
+### 7. Login web dan ambil CSRF
+
+1. Klik **+ → HTTP**, pilih **GET**, lalu isi `{{base_url}}/login`. Klik **Headers** dan isi `Accept: text/html`. Untuk request web ini, pastikan **Settings → Disable cookie jar** mati.
+2. Klik **Send**. Di panel respons **Body**, cari `name="_token"` pada kode HTML. Salin isi atribut `value` dari input tersebut.
+3. Klik **+ → HTTP** untuk membuka request baru. Pilih **POST** dan masukkan `{{base_url}}/login`. Klik **Headers** dan isi `Accept: text/html`. Di **Settings**, matikan **Automatically follow redirects** agar respons awal `302` terlihat. Biarkan cookie jar aktif.
+4. Klik **Body → x-www-form-urlencoded**. Masukkan tiga baris ini. Isikan kredensial melalui request lokal yang tidak dibagikan.
+
+   | Key | Value |
+   | --- | --- |
+   | `username` | Nama pengguna akun web |
+   | `password` | Kata sandi akun web |
+   | `_token` | Nilai `value` yang disalin dari respons GET login |
+
+5. Klik **Send**, lalu buka **Headers** di panel respons. Periksa `Location`. Login berhasil biasanya mengarah ke `/dashboard` atau halaman yang sebelumnya diminta. Jika diarahkan kembali ke `/login`, periksa kredensial dan cookie.
+6. Buka **+ → HTTP**, pilih **GET**, isi `{{base_url}}/dashboard`, tambahkan `Accept: text/html`, dan klik **Send**. Jika mendapat `200`, cari `name="csrf-token"` di **Body** lalu salin nilai atribut `content`. Pada setiap POST web berikutnya, masukkan nilai barunya di **Headers** sebagai `X-CSRF-TOKEN`.
+7. Gunakan `base_url` yang sama dari login sampai tes selesai agar cookie dikirim ke host yang tepat. Klik **Cookies** di bawah **Send** untuk memeriksa cookie host aplikasi. [Cookie manager](https://learning.postman.com/docs/use/send-requests/response-data/cookies) · [Pengaturan redirect](https://learning.postman.com/docs/getting-started/installation/settings/general-settings)
+
+### 8. Cek endpoint web setelah login
+
+Selain request login, gunakan `Accept: application/json` pada endpoint JSON. Untuk masing-masing baris di bawah, buka **+ → HTTP**, pilih metode, isi URL, tambahkan header atau body bila diminta, lalu klik **Send**. Cookie sesi dikirim dari cookie jar.
+
+| Yang diuji | Metode dan URL | Klik tambahan atau hasil |
+| --- | --- | --- |
+| Status Raspberry Pi | `GET {{base_url}}/raspi/status` | Lihat `online` dan `data.last_seen_at` jika ada heartbeat. |
+| Riwayat scan | `GET {{base_url}}/assets/scan/history` | Klik **Params**, isi `after_id` dengan `0`. Untuk melihat entri berikutnya, ganti nilainya dengan `latest_id` dari respons sebelumnya. |
+| Lookup QR dari web | `POST {{base_url}}/assets/scan/lookup` | Tambahkan `X-CSRF-TOKEN`. Klik **Body → raw → JSON**, lalu isi `{"code":"ASET-DEMO-01"}` dengan kode yang sesuai. Lihat `data` dan `history.id`. |
+| UID mentah dan scan terakhir | `GET {{base_url}}/assets/scan/latest-rfid` atau `GET {{base_url}}/assets/scan/latest` | Siapkan tab lebih dulu, lakukan scan atau kirim simulasi, lalu klik **Send**. Lihat `data` sebelum cache kedaluwarsa. |
+| Validasi RFID web | `GET {{base_url}}/assets/rfid/validate` | Isi `rfid_uid` di **Params**, lalu lihat data aset atau pesan penolakan. |
+| Pratinjau kode aset | `POST {{base_url}}/assets/generate-code` | Tambahkan `X-CSRF-TOKEN`, biarkan **Body → none**, lalu lihat nilai `asset_id`. |
+| Frame, QR, dan Excel | `GET {{base_url}}/assets/scan/live-frame`, `GET {{base_url}}/assets/123/qr/png`, atau `GET {{base_url}}/assets/export` | Ganti `123` dengan ID numerik dari URL detail aset. Pada panel respons, cek **Headers → Content-Type**. Untuk menyimpan hasil, klik panah di sebelah **Send**, lalu pilih **Send and Download**. |
+| Stream MJPEG | `GET {{base_url}}/assets/scan/live-stream` atau `GET {{base_url}}/assets/scan/proxy-stream` | Cek `Content-Type: multipart/x-mixed-replace` setelah respons diterima. Gunakan endpoint frame tunggal jika yang perlu dilihat hanya satu gambar. |
+| Backup admin | `POST {{base_url}}/admin/backups/download` | Login sebagai administrator, tambahkan `X-CSRF-TOKEN`, biarkan **Body → none**, lalu pilih **Send and Download**. Gunakan database demo untuk tes karena file berisi salinan database. |
+| Keluar | `POST {{base_url}}/logout` | Tambahkan `X-CSRF-TOKEN`, lalu klik **Send**. Setelah logout, GET yang membutuhkan sesi akan meminta login kembali. |
 
 Untuk JSON, kirim `Accept: application/json`. Sesi tidak berlaku biasanya memberi `401` pada request JSON atau redirect pada request HTML. POST dengan CSRF yang hilang atau kedaluwarsa memberi `419` sehingga perlu mengambil token dari sesi aktif.
 
@@ -111,20 +201,17 @@ Untuk JSON, kirim `Accept: application/json`. Sesi tidak berlaku biasanya member
 
 `GET /up` memeriksa apakah Laravel merespons. `GET /a/{inventory_code}` membuka tujuan QR publik sebagai HTML dan mengarahkan staf ke detail aset jika sudah login. `GET /assets/{asset}/report` membuka form laporan kerusakan publik dengan ID numerik aset. Route pengiriman laporan adalah `POST /assets/{asset}/report` melalui form web.
 
-## Urutan pengujian
-
-1. **Koneksi dan token.** Jalankan `GET /up`, lalu `GET /api/rfid/sync`. Token yang salah seharusnya menghasilkan `401`. Gunakan request tanpa cookie web saat memeriksa autentikasi token.
-2. **Cek aset.** Uji `/api/rfid/asset` dan `/api/rfid/validate` untuk satu UID aktif dan satu UID yang tidak terdaftar. Kirim satu scan dengan kode atau UID, lalu buka `/api/rfid/latest-scan` dan `/assets/scan/history`.
-3. **Pairing dan replay.** Kirim penautan UID baru pada aset demo. Ulangi dengan UUID yang sama dan body yang sama, lalu ubah salah satu field dengan UUID yang sama untuk memastikan respons `409`. Cek UID baru dengan `/api/rfid/asset`.
-4. **UID, heartbeat, dan kamera.** Setelah login web, kirim UID dan periksa `latest-rfid` dalam 30 detik. Kirim heartbeat dan periksa `online` dalam 35 detik. Setelah unggah JPEG, buka `live-frame` dalam 15 detik. Pi yang aktif bisa langsung memperbarui data yang sama.
-
 Rujukan implementasi ada di [routes/api.php](../routes/api.php), [routes/web.php](../routes/web.php), [RfidController](../app/Http/Controllers/RfidController.php), [RaspiStatusController](../app/Http/Controllers/RaspiStatusController.php), [middleware idempotensi](../app/Http/Middleware/RecordRfidEvent.php), dan [program API Raspberry Pi](../raspi_asset_iot/api.py).
 
 ## Pengujian dari terminal Raspberry Pi
 
 ### 1. Siapkan konfigurasi dan cek service
 
-Masuk sebagai akun pemilik service scanner. Contoh berikut mengasumsikan proyek berada di `~/raspi_asset_iot`. `API_BASE_URL` di konfigurasi Pi memakai alamat Laravel **dengan** akhiran `/api`. `API_TOKEN` pada Pi harus sama dengan `RFID_API_TOKEN` pada Laravel. Skrip berikut memakai konfigurasi proyek tanpa menampilkan token.
+1. Di Raspberry Pi OS, klik ikon **Terminal**. Jika dari komputer lain, buka terminal dan masuk lewat `ssh nama-pengguna@ip-raspberry-pi` menggunakan akun pemilik service scanner.
+2. Salin blok perintah di bawah, tempel di terminal, lalu tekan **Enter** bila belum berjalan. Contoh mengasumsikan proyek berada di `~/raspi_asset_iot`.
+3. Periksa baris terakhir. Hasil `active` berarti service berjalan. Jika baru memperbarui kode scanner, jalankan `sudo systemctl restart "asset-iot@$(id -un).service"`.
+
+`API_BASE_URL` di Pi memakai alamat Laravel **dengan** akhiran `/api`. `API_TOKEN` pada Pi harus sama dengan `RFID_API_TOKEN` pada Laravel. Skrip di bawah memakai konfigurasi lokal tanpa menampilkan token.
 
 ```bash
 cd ~/raspi_asset_iot
@@ -133,11 +220,11 @@ if [ -x .venv/bin/python ]; then PI_PY=.venv/bin/python; fi
 systemctl is-active "asset-iot@$(id -un).service"
 ```
 
-Hasil `active` berarti service berjalan. Jika scanner baru saja diperbarui, aktifkan kode baru dengan `sudo systemctl restart "asset-iot@$(id -un).service"`. Jalankan pengujian berikut dari folder aplikasi agar `config.py` dan dependensinya tersedia.
-
 ### 2. Uji koneksi dan token, lalu coba replay scan demo
 
-Salin blok ini ke shell Pi yang sama. Nilai `ASET_UJI` kosong hanya menjalankan dua GET. Jika ingin menguji pengiriman scan dari terminal, isi `ASET_UJI` dengan kode inventaris aset demo yang benar-benar ada. Cek yang berhasil akan tercatat sebagai satu riwayat.
+1. Tetap di jendela terminal yang sama dan di folder aplikasi agar `PI_PY` serta `config.py` tersedia.
+2. Salin seluruh blok di bawah, dari `ASET_UJI` sampai baris penutup `PY`. Tempel di terminal dan tekan **Enter** bila prompt masih menunggu penutup.
+3. Untuk pemeriksaan awal, biarkan `ASET_UJI` kosong agar hanya dua GET yang dijalankan. Untuk tes pengiriman ulang, ganti nilai kosong pada baris pertama dengan kode inventaris aset demo yang sudah ada. Cek yang berhasil akan tercatat sebagai satu riwayat.
 
 ```bash
 ASET_UJI='' "$PI_PY" - <<'PY'
