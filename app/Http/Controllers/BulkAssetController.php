@@ -6,24 +6,31 @@ use App\Models\Asset;
 use App\Models\AssetHistory;
 use App\Support\AssetForm;
 use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 
 class BulkAssetController extends Controller
 {
     /**
      * Show the bulk asset creation form.
      */
-    public function create()
+    public function create(Request $request)
     {
-        return view('admin.bulk.create', AssetForm::options());
+        return view('admin.bulk.create', AssetForm::options() + ['statuses' => $this->statuses($request)]);
     }
 
-    /**
-     * Preview the bulk assets before storing them.
-     */
-    public function preview(Request $request)
+    private function statuses(Request $request): array
     {
-        AssetForm::resolveLocation($request);
-        $validated = $request->validate([
+        $statuses = Asset::STATUS_LABELS;
+        if (! $request->user()->isAdmin()) {
+            unset($statuses['fraud'], $statuses['write_off']);
+        }
+
+        return $statuses;
+    }
+
+    private function rules(Request $request): array
+    {
+        return [
             'name' => 'required|string|max:150',
             'category' => 'required|string|max:100',
             'brand' => 'required_unless:category,PC Desktop|nullable|string|max:100',
@@ -32,11 +39,19 @@ class BulkAssetController extends Controller
             'building' => 'required|string|max:100',
             'floor' => 'required|string|max:50',
             'room' => 'required|string|max:100',
-            'year' => 'required|integer|min:2000|max:'.(date('Y') + 50),
-            'status' => 'required|in:standby,digunakan,maintenance,rusak,fraud,write_off',
-            'specification' => 'nullable|string',
+            ...AssetForm::detailRules(),
+            'status' => ['required', Rule::in(array_keys($this->statuses($request)))],
             'current_user' => 'nullable|string|max:100',
-        ]);
+        ];
+    }
+
+    /**
+     * Preview the bulk assets before storing them.
+     */
+    public function preview(Request $request)
+    {
+        AssetForm::prepare($request);
+        $validated = $request->validate($this->rules($request), AssetForm::messages());
 
         $previewItems = [];
         for ($i = 0; $i < (int) $validated['count']; $i++) {
@@ -51,26 +66,15 @@ class BulkAssetController extends Controller
      */
     public function store(Request $request)
     {
-        AssetForm::resolveLocation($request);
+        AssetForm::prepare($request);
         $validated = $request->validate([
-            'name' => 'required|string|max:150',
-            'category' => 'required|string|max:100',
-            'brand' => 'required_unless:category,PC Desktop|nullable|string|max:100',
-            'model' => 'required_unless:category,PC Desktop|nullable|string|max:100',
-            'count' => 'required|integer|min:1|max:100',
-            'building' => 'required|string|max:100',
-            'floor' => 'required|string|max:50',
-            'room' => 'required|string|max:100',
-            'year' => 'required|integer|min:2000|max:'.(date('Y') + 50),
-            'status' => 'required|in:standby,digunakan,maintenance,rusak,fraud,write_off',
-            'specification' => 'nullable|string',
-            'current_user' => 'nullable|string|max:100',
+            ...$this->rules($request),
 
-            'gov_codes' => 'required|array|size:'.(int) $request->input('count'),
+            'gov_codes' => 'required|array|list|size:'.(int) $request->input('count'),
             'gov_codes.*' => 'required|string|distinct|unique:assets,government_inventory_number|max:100',
             'serials' => 'nullable|array',
             'serials.*' => 'nullable|string|distinct|unique:assets,serial_number|max:100',
-        ]);
+        ], AssetForm::messages());
 
         $createdIds = \DB::transaction(function () use ($validated) {
             $count = (int) $validated['count'];

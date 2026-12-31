@@ -110,13 +110,13 @@ Route::middleware(['auth', 'staff.session'])->group(function () {
         // Replacement Requests Management
         Route::patch('/replacements/{replacement}/approve', [AssetApprovalController::class, 'approveReplacement'])->name('admin.replacements.approve');
         Route::patch('/replacements/{replacement}/reject', [AssetApprovalController::class, 'rejectReplacement'])->name('admin.replacements.reject');
+    });
 
-        // Bulk Asset Creation
+    Route::prefix('admin')->middleware('can:create-bulk-assets')->group(function () {
         Route::get('/assets/bulk', [BulkAssetController::class, 'create'])->name('admin.assets.bulk.create');
         Route::post('/assets/bulk/preview', [BulkAssetController::class, 'preview'])->name('admin.assets.bulk.preview');
         Route::post('/assets/bulk/store', [BulkAssetController::class, 'store'])->name('admin.assets.bulk.store');
         Route::get('/assets/bulk/success', [BulkAssetController::class, 'success'])->name('admin.assets.bulk.success');
-
     });
 });
 

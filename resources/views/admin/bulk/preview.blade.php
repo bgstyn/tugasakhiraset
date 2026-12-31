@@ -41,7 +41,8 @@
         <div>
             <span class="block text-slate-550 text-[10px] uppercase font-semibold tracking-wider">Jumlah & Tahun Pengadaan</span>
             <span class="text-sm font-bold text-indigo-400 mt-0.5 block">
-                {{ $validated['count'] }} Unit (Tahun {{ $validated['year'] }})
+                {{ $validated['count'] }} unit ({{ $validated['year'] }})
+                <span class="block text-slate-300">{{ \App\Models\Asset::STATUS_LABELS[$validated['status']] }}</span>
             </span>
         </div>
     </div>

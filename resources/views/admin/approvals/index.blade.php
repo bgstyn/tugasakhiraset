@@ -351,7 +351,7 @@ function openDetailModal(id) {
     const approval = approvalsData.find(a => a.id === id);
     if (!approval) return;
 
-    const statusLabels = {standby: 'Standby', digunakan: 'Digunakan', maintenance: 'Dalam perbaikan', rusak: 'Rusak', fraud: 'Hilang / investigasi'};
+    const statusLabels = @js(\App\Models\Asset::STATUS_LABELS);
     const typeLabel = approval.requested_status ? 'Perubahan Write Off ke ' + (statusLabels[approval.requested_status] || 'status lain') : (approval.type === 'fraud' ? 'Fraud' : 'Write Off');
     const statusBadge = {
         pending: '<span class="px-2 py-0.5 rounded bg-amber-950 border border-amber-500/25 text-amber-300 text-xs">🟡 Menunggu</span>',
@@ -387,7 +387,7 @@ function openDetailModal(id) {
             <div><span class="text-xs text-slate-500 uppercase tracking-wider">Pengaju</span><div class="mt-1 text-slate-200">${escapeApprovalText(approval.requested_by_name)}</div><div class="text-xs text-slate-500">${escapeApprovalText(approval.requested_by_position)}</div></div>
             <div><span class="text-xs text-slate-500 uppercase tracking-wider">Tanggal</span><div class="mt-1 text-slate-200 text-xs">${new Date(approval.created_at).toLocaleString('id-ID')}</div></div>
             <div><span class="text-xs text-slate-500 uppercase tracking-wider">Status</span><div class="mt-1">${statusBadge}</div></div>
-            <div><span class="text-xs text-slate-500 uppercase tracking-wider">Status Sebelumnya</span><div class="mt-1 text-slate-400 text-xs font-mono">${escapeApprovalText(approval.previous_status)}</div></div>
+            <div><span class="text-xs text-slate-500 uppercase tracking-wider">Status Sebelumnya</span><div class="mt-1 text-slate-400 text-xs font-mono">${escapeApprovalText(statusLabels[approval.previous_status] || approval.previous_status)}</div></div>
         </div>
         <div><span class="text-xs text-slate-500 uppercase tracking-wider">Alasan Pengajuan</span><div class="mt-1.5 p-3 bg-slate-800 rounded-xl text-slate-300 text-sm leading-relaxed">${escapeApprovalText(approval.reason)}</div></div>
         ${approval.notes ? `<div><span class="text-xs text-slate-500 uppercase tracking-wider">Catatan Tambahan</span><div class="mt-1.5 p-3 bg-slate-800 rounded-xl text-slate-400 text-sm">${escapeApprovalText(approval.notes)}</div></div>` : ''}

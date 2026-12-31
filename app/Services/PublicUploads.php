@@ -10,7 +10,14 @@ use League\Flysystem\FilesystemException;
 
 class PublicUploads
 {
-    public const IMAGE_RULE = 'nullable|image|mimes:jpeg,png,jpg,webp|max:5120';
+    public const IMAGE_RULE = 'nullable|image|mimes:jpeg,png,jpg,webp|max:1024';
+
+    public static function documentRule(mixed $file): string
+    {
+        return $file instanceof UploadedFile && $file->isValid() && $file->getMimeType() === 'application/pdf'
+            ? 'nullable|file|mimes:pdf|max:5120'
+            : self::IMAGE_RULE;
+    }
 
     private array $written = [];
 
@@ -18,12 +25,12 @@ class PublicUploads
     {
         $messages = [];
         foreach ($fields as $field) {
-            $messages[$field.'.uploaded'] = 'Berkas gagal diunggah. Ukuran maksimal 5 MB per berkas.';
-            $messages[$field.'.max'] = 'Ukuran berkas maksimal 5 MB.';
-            if ($field !== 'document') {
-                $messages[$field.'.image'] = 'Gunakan gambar JPEG, PNG, atau WebP.';
-                $messages[$field.'.mimes'] = 'Gunakan gambar JPEG, PNG, atau WebP.';
-            }
+            $limit = $field === 'document' ? 'Foto maksimal 1 MB atau PDF maksimal 5 MB.' : 'Foto maksimal 1 MB.';
+            $messages[$field.'.uploaded'] = 'Berkas gagal diunggah. '.$limit;
+            $messages[$field.'.max'] = $limit;
+            $messages[$field.'.image'] = $messages[$field.'.mimes'] = $field === 'document'
+                ? 'Gunakan PDF, JPEG, PNG, atau WebP.'
+                : 'Gunakan gambar JPEG, PNG, atau WebP.';
         }
 
         return $messages;

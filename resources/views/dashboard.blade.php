@@ -6,7 +6,7 @@
     $metrics = [
         ['Total aset', $stats['total'], route('assets.index'), 'Seluruh inventaris tercatat', 'M4 4h16v16H4zM4 9h16M9 9v11'],
         ['Sedang digunakan', $stats['digunakan'], route('assets.index', ['status' => 'digunakan']), 'Aset dengan status digunakan', 'M3 4h18v13H3zM8 21h8m-4-4v4'],
-        ['Aset rusak', $stats['rusak'], route('assets.index', ['status' => 'rusak']), 'Perlu pemeriksaan petugas', 'm12 3 10 18H2L12 3zm0 6v5m0 3h.01'],
+        ['Aset rusak', $stats['rusak'], route('assets.index', ['status' => 'semua_rusak']), 'Perlu pemeriksaan petugas', 'm12 3 10 18H2L12 3zm0 6v5m0 3h.01'],
         ['Tiket aktif', $stats['open_tickets'], route('tickets.index'), 'Termasuk menunggu suku cadang', 'M4 5h16v5a2 2 0 0 0 0 4v5H4v-5a2 2 0 0 0 0-4V5zm9 3v8'],
     ];
     $historyLabel = ['create' => 'Aset ditambahkan', 'update' => 'Aset diperbarui', 'delete' => 'Aset dihapus', 'status_change' => 'Status diubah', 'location_change' => 'Lokasi diubah', 'assignment_change' => 'Penanggung jawab diubah', 'rfid_change' => 'RFID dihubungkan', 'ticket_created' => 'Tiket dibuat', 'ticket_status_change' => 'Status tiket diubah'];
@@ -55,7 +55,7 @@
                 @endforeach
                 <text x="100" y="100" text-anchor="middle" class="donut-value">{{ number_format($stats['total'], 0, ',', '.') }}</text><text x="100" y="123" text-anchor="middle" class="chart-axis-label">Total aset</text>
             </svg></div>
-            <ul class="status-chart-legend">@foreach($statusChart->filter(fn ($item) => $item['value'] > 0 || in_array($item['key'], ['standby', 'digunakan', 'maintenance', 'rusak'])) as $segment)<li><a href="{{ route('assets.index', ['status' => $segment['key']]) }}"><span><i style="--series:{{ $segment['color'] }}"></i>{{ $segment['label'] }}</span><strong>{{ $segment['value'] }}</strong></a></li>@endforeach</ul>
+            <ul class="status-chart-legend">@foreach($statusChart->filter(fn ($item) => $item['value'] > 0 || in_array($item['key'], ['standby', 'digunakan', 'maintenance', 'rusak'])) as $segment)<li><a href="{{ route('assets.index', ['status' => $segment['key'] === 'rusak' ? 'semua_rusak' : $segment['key']]) }}"><span><i style="--series:{{ $segment['color'] }}"></i>{{ $segment['label'] }}</span><strong>{{ $segment['value'] }}</strong></a></li>@endforeach</ul>
         </section>
         <section class="ops-surface dashboard-card" aria-labelledby="location-chart-title">
             <header class="dashboard-card-header"><div><h2 id="location-chart-title">Aset per ruangan</h2><p>{{ $roomStats->count() > 6 ? '6 ruangan dengan aset terbanyak' : 'Jumlah aset berdasarkan lokasi tercatat' }}</p></div><a href="{{ route('locations.index') }}">Lihat lokasi</a></header>

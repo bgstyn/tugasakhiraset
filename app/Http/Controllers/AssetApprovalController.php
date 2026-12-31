@@ -45,10 +45,10 @@ class AssetApprovalController extends Controller
         $validated = $request->validate([
             'asset_id' => 'required|exists:assets,id',
             'type' => 'required|in:fraud,write_off',
-            'requested_status' => 'nullable|in:standby,digunakan,maintenance,rusak,fraud',
+            'requested_status' => 'nullable|in:standby,digunakan,maintenance,rusak,rusak_ringan,rusak_sedang,fraud',
             'reason' => 'required|string|min:10|max:1000',
             'notes' => 'nullable|string|max:500',
-            'document' => 'nullable|file|mimes:pdf,jpg,jpeg,png,webp|max:5120',
+            'document' => PublicUploads::documentRule($request->file('document')),
         ], PublicUploads::messages(['document']));
         $asset = Asset::findOrFail($validated['asset_id']);
         $target = $asset->status === 'write_off' ? ($validated['requested_status'] ?? $validated['type']) : $validated['type'];

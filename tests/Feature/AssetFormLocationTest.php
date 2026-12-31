@@ -88,6 +88,43 @@ class AssetFormLocationTest extends TestCase
         $this->assertSame('TIPNP-2026-10001', Asset::nextInventoryCode());
     }
 
+    public function test_technician_can_create_bulk_assets_but_cannot_manage_approvals_or_backups(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'teknisi']));
+        $this->get(route('admin.assets.bulk.create'))->assertOk()->assertSee('Tambah aset massal')
+            ->assertSee('Rusak ringan')->assertSee('Rusak sedang')->assertDontSee('value="write_off"', false);
+        $this->get(route('admin.approvals.index'))->assertForbidden();
+        $this->get(route('admin.backups.index'))->assertForbidden();
+        $data = $this->data(['count' => 2, 'status' => 'rusak_ringan', 'gov_codes' => ['TEST-01', 'TEST-02']]);
+        foreach (['preview', 'store'] as $action) {
+            $this->post(route('admin.assets.bulk.'.$action), ['status' => 'write_off'] + $data)
+                ->assertSessionHasErrors('status');
+        }
+        $this->post(route('admin.assets.bulk.preview'), $data)->assertOk();
+        $this->post(route('admin.assets.bulk.store'), $data)->assertRedirect(route('admin.assets.bulk.success'));
+        $this->get(route('admin.assets.bulk.success'))->assertOk()->assertSee('TEST-01');
+        $this->assertSame(2, Asset::where('category', 'Monitor')->where('status', 'rusak_ringan')->count());
+    }
+
+    public function test_all_forms_validate_current_year_and_specification_length_even_after_preview(): void
+    {
+        $valid = $this->data(['year' => 2026, 'specification' => str_repeat("a", 998)."\r\nb", 'status' => 'rusak_sedang']);
+        $invalid = ['year' => 2027, 'specification' => str_repeat('a', 1001), 'count' => 1, 'gov_codes' => ['B-1']] + $valid;
+        foreach (['assets.store', 'admin.assets.bulk.preview', 'admin.assets.bulk.store'] as $route) {
+            $this->post(route($route), $invalid)->assertSessionHasErrors(['year', 'specification']);
+        }
+        $this->assertDatabaseCount('assets', 0);
+        $this->post(route('assets.store'), $valid)->assertSessionHasNoErrors();
+        $asset = Asset::sole();
+        $this->put(route('assets.update', $asset), $invalid)->assertSessionHasErrors(['year', 'specification']);
+        $this->assertSame('rusak_sedang', $asset->fresh()->status);
+        foreach ([route('assets.create'), route('assets.edit', $asset), route('admin.assets.bulk.create')] as $url) {
+            $this->get($url)->assertOk()->assertSee('max="2026"', false)->assertSee('maxlength="1000"', false);
+        }
+        $this->travelTo(now()->setDate(2027, 1, 1));
+        $this->put(route('assets.update', $asset), ['year' => 2027] + $valid)->assertSessionHasNoErrors();
+    }
+
     public function test_used_location_cannot_be_deleted_and_form_has_real_options(): void
     {
         Asset::create($this->data(['floor' => '3']));
@@ -95,5 +132,18 @@ class AssetFormLocationTest extends TestCase
         $location = Location::where('kode_ruangan', 'TEST310')->firstOrFail();
         $this->delete(route('locations.destroy', $location))->assertSessionHas('error');
         $this->assertDatabaseHas('locations', ['id' => $location->id]);
+    }
+
+    public function test_status_migration_preserves_existing_assets_and_refuses_lossy_rollback(): void
+    {
+        $migration = require database_path('migrations/2026_12_31_000001_add_damage_levels_to_asset_status.php');
+        $asset = Asset::create($this->data(['status' => 'rusak', 'rfid_uid' => 'F00D', 'rfid_status' => 'aktif']));
+        $migration->down();
+        $migration->up();
+        $this->assertDatabaseHas('assets', ['id' => $asset->id, 'status' => 'rusak', 'rfid_uid' => 'F00D', 'rfid_status' => 'aktif']);
+        $asset->update(['status' => 'rusak_sedang']);
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage('sebelum rollback');
+        $migration->down();
     }
 }

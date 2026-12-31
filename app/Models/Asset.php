@@ -12,8 +12,11 @@ class Asset extends Model
 {
     use HasFactory;
 
+    public const DAMAGED_STATUSES = ['rusak', 'rusak_ringan', 'rusak_sedang'];
+
     public const STATUS_LABELS = [
         'standby' => 'Standby', 'digunakan' => 'Digunakan', 'maintenance' => 'Dalam perbaikan',
+        'rusak_ringan' => 'Rusak ringan', 'rusak_sedang' => 'Rusak sedang',
         'rusak' => 'Rusak', 'fraud' => 'Hilang / investigasi', 'write_off' => 'Write Off',
     ];
 
@@ -57,14 +60,15 @@ class Asset extends Model
 
             if ($asset->isDirty('status')) {
                 $newStatus = $asset->status;
-                if ($newStatus === 'standby' || $newStatus === 'rusak') {
+                $toWarehouse = $newStatus === 'standby' || in_array($newStatus, self::DAMAGED_STATUSES, true);
+                if ($toWarehouse) {
                     $asset->current_user = null;
                 }
                 if (! $asset->preserveLocationOnStatusChange) {
-                    $destination = match ($newStatus) {
-                        'standby', 'rusak' => 'Gudang Jurusan',
-                        'fraud' => 'Gudang Investigasi',
-                        'write_off' => 'Gudang Arsip',
+                    $destination = match (true) {
+                        $toWarehouse => 'Gudang Jurusan',
+                        $newStatus === 'fraud' => 'Gudang Investigasi',
+                        $newStatus === 'write_off' => 'Gudang Arsip',
                         default => null,
                     };
                     if ($destination !== null) {

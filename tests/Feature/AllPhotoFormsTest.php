@@ -70,6 +70,36 @@ class AllPhotoFormsTest extends TestCase
         $this->assertDatabaseHas('asset_histories', ['action' => 'create']);
     }
 
+    public function test_one_megabyte_limit_is_enforced_for_every_photo_even_without_the_editor(): void
+    {
+        $image = fn () => UploadedFile::fake()->image('photo.jpg')->size(1025);
+        $this->post(route('assets.store'), $this->data() + ['photo' => $image()])->assertSessionHasErrors('photo');
+        $this->assertDatabaseCount('assets', 0);
+        $asset = $this->asset();
+        $this->put(route('assets.update', $asset), $this->data() + ['photo' => $image()])->assertSessionHasErrors('photo');
+        $this->post(route('tickets.public.store', $asset), ['photo' => $image()])->assertSessionHasErrors('photo');
+        $this->post(route('approvals.store'), ['document' => $image()])->assertSessionHasErrors('document');
+        $pair = ['photo_before' => $image(), 'photo_after' => $image()] + $this->maintenance();
+        $this->post(route('assets.maintenance.store', $asset), $pair)->assertSessionHasErrors(['photo_before', 'photo_after']);
+        $ticket = MaintenanceTicket::create(['asset_id' => $asset->id, 'reporter_name' => 'Pelapor', 'description' => 'Mati', 'status' => 'in_progress', 'assigned_to' => auth()->id()]);
+        $this->post(route('tickets.updateStatus', $ticket), ['status' => 'completed'] + $pair)
+            ->assertSessionHasErrors(['photo_before', 'photo_after']);
+        $this->assertSame([], Storage::disk('public')->allFiles());
+        $this->put(route('assets.update', $asset), $this->data() + ['photo' => UploadedFile::fake()->image('ok.jpg')->size(1024)])
+            ->assertSessionHasNoErrors();
+        $this->assertPhotoStored($asset->fresh()->photo);
+    }
+
+    public function test_pdf_approval_keeps_its_separate_limit(): void
+    {
+        $data = ['asset_id' => $this->asset()->id, 'type' => 'fraud', 'reason' => 'Unit tidak ditemukan di ruangan.'];
+        $this->post(route('approvals.store'), $data + ['document' => UploadedFile::fake()->create('large.pdf', 5121, 'application/pdf')])
+            ->assertSessionHasErrors('document');
+        $this->post(route('approvals.store'), $data + ['document' => UploadedFile::fake()->create('ok.pdf', 5120, 'application/pdf')])
+            ->assertSessionHasNoErrors();
+        Storage::disk('public')->assertExists(AssetApproval::sole()->document_path);
+    }
+
     public function test_edit_asset_saves_image_and_keeps_old_image_if_audit_fails(): void
     {
         $asset = $this->asset();

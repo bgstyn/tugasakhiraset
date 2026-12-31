@@ -10,6 +10,24 @@ use Illuminate\Validation\ValidationException;
 
 class AssetForm
 {
+    public const SPECIFICATION_LIMIT = 1000;
+
+    public static function detailRules(): array
+    {
+        return [
+            'year' => 'required|integer|min:2000|max:'.now()->year,
+            'specification' => 'nullable|string|max:'.self::SPECIFICATION_LIMIT,
+        ];
+    }
+
+    public static function messages(): array
+    {
+        return [
+            'year.max' => 'Tahun pengadaan tidak boleh melebihi tahun '.now()->year.'.',
+            'specification.max' => 'Spesifikasi detail maksimal :max karakter.',
+        ];
+    }
+
     public static function options(): array
     {
         return [
@@ -21,6 +39,16 @@ class AssetForm
             'buildings' => collect(['Gedung TI'])
                 ->merge(Asset::whereNotNull('building')->distinct()->pluck('building'))->filter()->unique()->sort()->values(),
         ];
+    }
+
+    public static function prepare(Request $request, ?Asset $asset = null): void
+    {
+        // HTML forms submit CRLF even though the textarea counts a line break as one character.
+        $details = $request->input('specification');
+        if (is_string($details)) {
+            $request->merge(['specification' => str_replace("\r\n", "\n", $details)]);
+        }
+        self::resolveLocation($request, $asset);
     }
 
     /** Resolve the master location before validation; never trust a submitted floor. */

@@ -54,7 +54,9 @@ class AssetController extends Controller
         }
 
         // Filter by status
-        if ($request->filled('status')) {
+        if ($request->input('status') === 'semua_rusak') {
+            $query->whereIn('status', Asset::DAMAGED_STATUSES);
+        } elseif ($request->filled('status')) {
             $query->where('status', $request->input('status'));
         }
 
@@ -146,23 +148,22 @@ class AssetController extends Controller
 
     public function store(Request $request, PublicUploads $uploads)
     {
-        AssetForm::resolveLocation($request);
+        AssetForm::prepare($request);
         $validated = $request->validate([
             'name' => 'required|string|max:150',
             'government_inventory_number' => 'required|string|unique:assets,government_inventory_number|max:100',
             'serial_number' => 'nullable|string|unique:assets,serial_number|max:100',
-            'year' => 'required|integer|min:2000|max:'.(date('Y') + 50),
+            ...AssetForm::detailRules(),
             'building' => 'required|string|max:100',
             'floor' => 'required|string|max:50',
             'room' => 'required|string|max:100',
             'current_user' => 'nullable|string|max:100',
-            'status' => 'required|in:standby,digunakan,maintenance,rusak,fraud,write_off',
+            'status' => ['required', Rule::in(array_keys(Asset::STATUS_LABELS))],
             'category' => 'required|string|max:100',
             'brand' => 'required_unless:category,PC Desktop|nullable|string|max:100',
             'model' => 'required_unless:category,PC Desktop|nullable|string|max:100',
-            'specification' => 'nullable|string',
             'photo' => PublicUploads::IMAGE_RULE,
-        ], PublicUploads::messages(['photo']));
+        ], AssetForm::messages() + PublicUploads::messages(['photo']));
 
         $asset = $uploads->transaction(function (PublicUploads $files) use ($request, $validated) {
             $data = $validated;
@@ -222,12 +223,12 @@ class AssetController extends Controller
      */
     public function update(Request $request, Asset $asset, AssetStatusApproval $approvals, PublicUploads $uploads)
     {
-        AssetForm::resolveLocation($request, $asset);
+        AssetForm::prepare($request, $asset);
         $validated = $request->validate([
             'name' => 'required|string|max:150',
             'government_inventory_number' => 'required|string|unique:assets,government_inventory_number,'.$asset->id.'|max:100',
             'serial_number' => 'nullable|string|unique:assets,serial_number,'.$asset->id.'|max:100',
-            'year' => 'required|integer|min:2000|max:'.(date('Y') + 50),
+            ...AssetForm::detailRules(),
             'building' => 'required|string|max:100',
             'floor' => 'required|string|max:50',
             'room' => 'required|string|max:100',
@@ -237,9 +238,8 @@ class AssetController extends Controller
             'category' => 'required|string|max:100',
             'brand' => 'required_unless:category,PC Desktop|nullable|string|max:100',
             'model' => 'required_unless:category,PC Desktop|nullable|string|max:100',
-            'specification' => 'nullable|string',
             'photo' => PublicUploads::IMAGE_RULE,
-        ], PublicUploads::messages(['photo']));
+        ], AssetForm::messages() + PublicUploads::messages(['photo']));
 
         $approval = $uploads->transaction(function (PublicUploads $files) use ($asset, $request, $validated, $approvals) {
             $asset = Asset::query()->lockForUpdate()->findOrFail($asset->id);

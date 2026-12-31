@@ -1,7 +1,7 @@
 @extends('layouts.layout')
 
-@section('title', 'Bulk Asset Creation - IT Asset Management')
-@section('page_title', 'Bulk Asset Creation')
+@section('title', 'Tambah aset massal - Inventaris TI')
+@section('page_title', 'Tambah aset massal')
 
 @section('content')
 <div class="max-w-4xl mx-auto space-y-6 animate-[fadeIn_0.4s_ease-out_forwards]">
@@ -93,7 +93,7 @@
                 <!-- Year -->
                 <div>
                     <label for="year" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-2">Tahun Pengadaan</label>
-                    <input type="number" id="year" name="year" required value="{{ old('year', date('Y')) }}" min="2000" max="{{ date('Y') + 50 }}"
+                    <input type="number" id="year" name="year" required value="{{ old('year', now()->year) }}" min="2000" max="{{ now()->year }}"
                         class="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-white placeholder-slate-500 outline-none transition"
                         placeholder="Contoh: 2026">
                 </div>
@@ -118,24 +118,14 @@
 
                 <!-- Specification -->
                 <div class="md:col-span-2 lg:col-span-3">
-                    <label for="specification" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-2">Spesifikasi Detail</label>
-                    <textarea id="specification" name="specification" rows="3"
-                        class="w-full px-4 py-3 bg-slate-950 border border-slate-800 rounded-xl focus:border-indigo-500 focus:ring-1 focus:ring-indigo-500 text-white placeholder-slate-500 outline-none transition"
-                        placeholder="Contoh: Intel Core i5, RAM 16GB, SSD 512GB">{{ old('specification') }}</textarea>
+                    @include('assets.partials.specification')
                 </div>
 
                 <!-- Status awal -->
                 <div class="md:col-span-2 lg:col-span-3 pt-2">
                     <label for="status" class="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-2">Status Awal Aset</label>
                     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                        @foreach([
-                            'standby' => 'Standby (Siap Pakai)',
-                            'digunakan' => 'Sedang Digunakan',
-                            'maintenance' => 'Dalam Perbaikan',
-                            'rusak' => 'Rusak (Off)',
-                            'fraud' => 'Hilang / Indikasi Fraud',
-                            'write_off' => 'Write Off (Diarsipkan)'
-                        ] as $val => $label)
+                        @foreach($statuses as $val => $label)
                             <label class="flex items-center gap-3 p-3.5 bg-slate-950 hover:bg-slate-900 border border-slate-800 rounded-xl cursor-pointer transition relative">
                                 <input type="radio" name="status" value="{{ $val }}" class="text-indigo-600 focus:ring-indigo-500 focus:ring-offset-slate-950 bg-slate-950 border-slate-800 h-4.5 w-4.5 cursor-pointer"
                                     {{ old('status', 'standby') == $val ? 'checked' : '' }}>

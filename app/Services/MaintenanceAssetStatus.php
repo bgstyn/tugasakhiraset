@@ -15,7 +15,7 @@ class MaintenanceAssetStatus
 
     public function canMarkUnderRepair(Asset $asset): bool
     {
-        return in_array($asset->status, ['standby', 'digunakan', 'rusak'], true)
+        return in_array($asset->status, ['standby', 'digunakan', ...Asset::DAMAGED_STATUSES], true)
             && ! $asset->approvals()->where('status', 'pending')->exists();
     }
 

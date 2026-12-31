@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\Asset;
 use Illuminate\Database\Eloquent\Builder;
 use OpenSpout\Common\Entity\Cell;
 use OpenSpout\Common\Entity\Cell\StringCell;
@@ -54,8 +55,8 @@ class AssetExcelExport
                 ->setShouldWrapText()->setBorder(new Border(new BorderPart(Border::RIGHT, 'FFFFFF', Border::WIDTH_THIN)));
             $writer->addRow(Row::fromValues(self::HEADERS, $header)->setHeight(32));
             $statusLabels = [
-                'standby' => 'Standby', 'digunakan' => 'Digunakan', 'maintenance' => 'Dalam perbaikan',
-                'rusak' => 'Rusak', 'fraud' => 'Hilang / investigasi', 'write_off' => 'Write off',
+                ...Asset::STATUS_LABELS,
+                'write_off' => 'Write off',
                 'pending_fraud_approval' => 'Menunggu persetujuan investigasi',
                 'pending_write_off_approval' => 'Menunggu persetujuan write off',
             ];

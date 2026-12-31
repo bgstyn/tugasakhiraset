@@ -7,6 +7,7 @@ export function setText(element, value) {
 
 export function formatStatus(value) {
     return ({ standby: 'Standby', digunakan: 'Digunakan', maintenance: 'Dalam perbaikan', rusak: 'Rusak',
+        rusak_ringan: 'Rusak ringan', rusak_sedang: 'Rusak sedang',
         fraud: 'Hilang / investigasi', write_off: 'Write Off', pending_fraud_approval: 'Menunggu investigasi',
         pending_write_off_approval: 'Menunggu persetujuan penghapusan' })[value] || value?.replaceAll('_', ' ') || '-';
 }

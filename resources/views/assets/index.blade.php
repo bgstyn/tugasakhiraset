@@ -26,7 +26,8 @@
                 <label for="asset-status">Status</label>
                 <select id="asset-status" name="status">
                     <option value="">Semua status</option>
-                    @foreach(['standby' => 'Standby', 'digunakan' => 'Digunakan', 'maintenance' => 'Dalam perbaikan', 'rusak' => 'Rusak', 'fraud' => 'Hilang / investigasi', 'write_off' => 'Write off'] as $key => $label)
+                    <option value="semua_rusak" @selected(request('status') === 'semua_rusak')>Semua aset rusak</option>
+                    @foreach(\App\Models\Asset::STATUS_LABELS as $key => $label)
                         <option value="{{ $key }}" @selected(request('status') === $key)>{{ $label }}</option>
                     @endforeach
                 </select>
@@ -153,10 +154,10 @@
                                     <span class="w-1.5 h-1.5 bg-amber-400 rounded-full mr-1.5"></span>
                                     Maintenance
                                 </span>
-                            @elseif($asset->status == 'rusak')
+                            @elseif(in_array($asset->status, \App\Models\Asset::DAMAGED_STATUSES, true))
                                 <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-rose-950 border border-rose-500/25 text-rose-400">
                                     <span class="w-1.5 h-1.5 bg-rose-400 rounded-full mr-1.5"></span>
-                                    Rusak
+                                    {{ \App\Models\Asset::STATUS_LABELS[$asset->status] }}
                                 </span>
                             @elseif($asset->status == 'fraud')
                                 <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium bg-red-950 border border-red-500/25 text-red-400">

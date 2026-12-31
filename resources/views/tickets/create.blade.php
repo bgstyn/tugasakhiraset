@@ -47,9 +47,9 @@
 
         <div class="ops-field">
             <label for="photo">Foto kerusakan <small>(opsional)</small></label>
-            <input type="file" id="photo" name="photo" accept="image/jpeg,image/png,image/webp"
+            <input type="file" id="photo" name="photo" accept="image/jpeg,image/png,image/webp" data-photo-editor
                    aria-describedby="photo-hint @error('photo') photo-error @enderror" @error('photo') aria-invalid="true" @enderror>
-            <small id="photo-hint">JPEG, PNG, atau WebP hingga 5 MB.</small>
+            <small id="photo-hint">JPEG, PNG, atau WebP. Maks. 1 MB setelah diedit.</small>
             @error('photo') <p class="ops-field-error" id="photo-error">{{ $message }}</p> @enderror
         </div>
 

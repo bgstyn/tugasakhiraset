@@ -41,6 +41,24 @@ class DashboardTest extends TestCase
             ->assertViewHas('rfidStats', fn ($stats) => $stats['with_rfid'] === 1 && $stats['without_rfid'] === 2);
     }
 
+    public function test_damage_levels_are_counted_once_and_filterable_together_or_separately(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'teknisi']));
+        $this->asset();
+        foreach (['rusak', 'rusak_ringan', 'rusak_sedang'] as $value) {
+            $asset = $this->asset();
+            $this->patch(route('assets.updateStatus', $asset), ['status' => $value])->assertSessionHasNoErrors();
+            $this->assertSame($value, $asset->fresh()->status);
+            $this->get(route('assets.index', ['status' => $value]))->assertOk()
+                ->assertViewHas('assets', fn ($assets) => $assets->total() === 1);
+        }
+        $this->get(route('dashboard'))->assertOk()->assertSee(route('assets.index', ['status' => 'semua_rusak']))
+            ->assertViewHas('stats', fn ($stats) => $stats['rusak'] === 3 && $stats['total'] === 4)
+            ->assertViewHas('statusChart', fn ($chart) => $chart->sum('value') === 4 && $chart->firstWhere('key', 'rusak')['value'] === 3);
+        $this->get(route('assets.index', ['status' => 'semua_rusak']))->assertOk()
+            ->assertViewHas('assets', fn ($assets) => $assets->total() === 3);
+    }
+
     public function test_same_room_name_in_different_buildings_is_not_combined(): void
     {
         $this->asset(['building' => 'Gedung A']);

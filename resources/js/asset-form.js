@@ -1,3 +1,12 @@
+const specification = document.querySelector('textarea[name="specification"]');
+const counter = document.querySelector('[data-specification-count]');
+if (specification && counter) {
+    const update = () => { counter.textContent = specification.value.length; };
+    specification.addEventListener('input', update);
+    window.addEventListener('pageshow', update);
+    update();
+}
+
 export function syncLocationFloor(room, floor) {
     floor.value = room.selectedOptions[0]?.dataset.floor || '';
 }

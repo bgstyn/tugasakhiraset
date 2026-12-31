@@ -19,6 +19,7 @@ class DashboardController extends Controller
         foreach (['standby', 'digunakan', 'maintenance', 'rusak', 'fraud', 'write_off', 'pending_fraud_approval', 'pending_write_off_approval'] as $status) {
             $stats[$status] = (int) ($counts[$status] ?? 0);
         }
+        $stats['rusak'] = (int) $counts->only(Asset::DAMAGED_STATUSES)->sum();
         $stats['open_tickets'] = MaintenanceTicket::whereIn('status', ['open', 'assigned', 'in_progress', 'waiting_sparepart'])->count();
 
         $statusLabels = [

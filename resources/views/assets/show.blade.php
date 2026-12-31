@@ -51,10 +51,10 @@
                             <span class="w-2 h-2 bg-amber-400 rounded-full mr-2"></span>
                             Dalam Perbaikan
                         </span>
-                    @elseif($asset->status == 'rusak')
+                    @elseif(in_array($asset->status, \App\Models\Asset::DAMAGED_STATUSES, true))
                         <span class="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-semibold bg-rose-950 border border-rose-500/25 text-rose-400 shadow-none">
                             <span class="w-2 h-2 bg-rose-400 rounded-full mr-2"></span>
-                            Rusak (Off)
+                            {{ \App\Models\Asset::STATUS_LABELS[$asset->status] }}
                         </span>
                     @elseif($asset->status == 'fraud')
                         <span class="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-semibold bg-red-950 border border-red-500/25 text-red-400 shadow-none">
@@ -278,10 +278,10 @@
                                 <span class="w-2 h-2 bg-amber-400 rounded-full mr-2"></span>
                                 Dalam Perbaikan
                             </span>
-                        @elseif($asset->status == 'rusak')
+                        @elseif(in_array($asset->status, \App\Models\Asset::DAMAGED_STATUSES, true))
                             <span class="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-semibold bg-rose-950 border border-rose-500/25 text-rose-400 shadow-none shadow-rose-500/5">
                                 <span class="w-2 h-2 bg-rose-400 rounded-full mr-2"></span>
-                                Rusak (Off)
+                                {{ \App\Models\Asset::STATUS_LABELS[$asset->status] }}
                             </span>
                         @elseif($asset->status == 'fraud')
                             <span class="inline-flex items-center px-3 py-1.5 rounded-full text-xs font-semibold bg-red-950 border border-red-500/25 text-red-400 shadow-none shadow-red-500/5">
@@ -477,6 +477,8 @@
                                 'standby'   => ['label' => 'Standby',        'color' => 'hover:border-emerald-600/50', 'dot' => 'bg-emerald-400'],
                                 'digunakan' => ['label' => 'Digunakan',       'color' => 'hover:border-blue-600/50',    'dot' => 'bg-blue-400'],
                                 'maintenance'=> ['label' => 'Maintenance',    'color' => 'hover:border-amber-600/50',  'dot' => 'bg-amber-400'],
+                                'rusak_ringan' => ['label' => 'Rusak ringan', 'color' => 'hover:border-rose-600/50', 'dot' => 'bg-rose-400'],
+                                'rusak_sedang' => ['label' => 'Rusak sedang', 'color' => 'hover:border-rose-600/50', 'dot' => 'bg-rose-400'],
                                 'rusak'     => ['label' => 'Rusak',           'color' => 'hover:border-rose-600/50',   'dot' => 'bg-rose-400'],
                                 'fraud'     => ['label' => 'Fraud / Hilang',  'color' => 'hover:border-red-600/50',    'dot' => 'bg-red-400'],
                                 'write_off' => ['label' => 'Write Off',       'color' => 'hover:border-slate-600/50',  'dot' => 'bg-slate-400'],
@@ -766,18 +768,17 @@
                 <div>
                     <label for="approval_document" class="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-1.5">
                         Upload Surat Pengajuan
-                        <span class="ml-1 text-slate-500 normal-case font-normal">(PDF, JPG, PNG, WebP, maks. 5 MB)</span>
+                        <span class="ml-1 text-slate-500 normal-case font-normal">(Foto maks. 1 MB atau PDF maks. 5 MB)</span>
                     </label>
                     <label for="approval_document"
                         class="flex flex-col items-center justify-center w-full h-28 border-2 border-dashed border-slate-700 hover:border-indigo-500/50 rounded-xl cursor-pointer bg-slate-800 hover:bg-slate-800 transition group">
                         <div id="uploadPlaceholder" class="flex flex-col items-center gap-2">
                             <svg class="h-7 w-7 text-slate-600 group-hover:text-indigo-400 transition" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
-                            <span class="text-xs text-slate-500 group-hover:text-slate-300 transition">Klik untuk upload atau seret file ke sini</span>
+                            <span class="text-xs text-slate-500 group-hover:text-slate-300 transition">Pilih foto atau PDF</span>
                         </div>
                         <div id="uploadPreview" class="hidden text-xs text-indigo-300 font-medium"></div>
                         <input id="approval_document" name="document" type="file" class="hidden"
-                            accept=".pdf,.jpg,.jpeg,.png,.webp"
-                            onchange="previewFile(this)">
+                            accept=".pdf,.jpg,.jpeg,.png,.webp" data-photo-editor>
                     </label>
                     @error('document') <p class="ops-field-error">{{ $message }} Pilih kembali berkas untuk mencoba lagi.</p> @enderror
                 </div>
@@ -898,16 +899,16 @@
                         </div>
                         <div>
                             <label for="manual_photo_before" class="block text-[10px] font-bold uppercase tracking-wider text-slate-350 mb-1">Foto Sebelum (Before)</label>
-                            <input type="file" id="manual_photo_before" name="photo_before" accept="image/jpeg,image/png,image/webp"
+                            <input type="file" id="manual_photo_before" name="photo_before" accept="image/jpeg,image/png,image/webp" data-photo-editor
                                 class="w-full bg-slate-950 border border-slate-805 px-3 py-2 rounded-xl text-slate-400 text-xs outline-none transition cursor-pointer">
-<small class="block text-slate-400 mt-1">JPEG, PNG, atau WebP; maksimal 5 MB.</small>
+<small class="block text-slate-400 mt-1">JPEG, PNG, atau WebP. Maks. 1 MB setelah diedit.</small>
 @error('photo_before') <p class="ops-field-error">{{ $message }}</p> @enderror
                         </div>
                         <div>
                             <label for="manual_photo_after" class="block text-[10px] font-bold uppercase tracking-wider text-slate-350 mb-1">Foto Sesudah (After)</label>
-                            <input type="file" id="manual_photo_after" name="photo_after" accept="image/jpeg,image/png,image/webp"
+                            <input type="file" id="manual_photo_after" name="photo_after" accept="image/jpeg,image/png,image/webp" data-photo-editor
                                 class="w-full bg-slate-950 border border-slate-805 px-3 py-2 rounded-xl text-slate-400 text-xs outline-none transition cursor-pointer">
-<small class="block text-slate-400 mt-1">JPEG, PNG, atau WebP; maksimal 5 MB.</small>
+<small class="block text-slate-400 mt-1">JPEG, PNG, atau WebP. Maks. 1 MB setelah diedit.</small>
 @error('photo_after') <p class="ops-field-error">{{ $message }}</p> @enderror
                         </div>
                         <div class="sm:col-span-2">
@@ -997,16 +998,6 @@
     function closeApprovalModal() {
         document.getElementById('approvalModal').classList.add('hidden');
         document.getElementById('approvalModal').classList.remove('flex');
-    }
-
-    function previewFile(input) {
-        const preview = document.getElementById('uploadPreview');
-        const placeholder = document.getElementById('uploadPlaceholder');
-        if (input.files && input.files[0]) {
-            preview.textContent = '📎 ' + input.files[0].name;
-            preview.classList.remove('hidden');
-            placeholder.classList.add('hidden');
-        }
     }
 
     // Auto-open approval modal if need_approval session is set

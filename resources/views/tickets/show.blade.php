@@ -202,16 +202,16 @@
                                         </div>
                                         <div>
                                             <label for="photo_before" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Foto Bukti Sebelum (Before)</label>
-                                            <input type="file" id="photo_before" name="photo_before" accept="image/jpeg,image/png,image/webp"
+                                            <input type="file" id="photo_before" name="photo_before" accept="image/jpeg,image/png,image/webp" data-photo-editor
                                                 class="w-full px-3 py-1.5 bg-slate-900 border border-slate-800 focus:border-indigo-500 rounded-lg text-slate-400 text-xs outline-none transition cursor-pointer">
-<small class="block text-slate-400 mt-1">JPEG, PNG, atau WebP; maksimal 5 MB.</small>
+<small class="block text-slate-400 mt-1">JPEG, PNG, atau WebP. Maks. 1 MB setelah diedit.</small>
 @error('photo_before') <p class="ops-field-error">{{ $message }}</p> @enderror
                                         </div>
                                         <div>
                                             <label for="photo_after" class="block text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">Foto Bukti Sesudah (After)</label>
-                                            <input type="file" id="photo_after" name="photo_after" accept="image/jpeg,image/png,image/webp"
+                                            <input type="file" id="photo_after" name="photo_after" accept="image/jpeg,image/png,image/webp" data-photo-editor
                                                 class="w-full px-3 py-1.5 bg-slate-900 border border-slate-800 focus:border-indigo-500 rounded-lg text-slate-400 text-xs outline-none transition cursor-pointer">
-<small class="block text-slate-400 mt-1">JPEG, PNG, atau WebP; maksimal 5 MB.</small>
+<small class="block text-slate-400 mt-1">JPEG, PNG, atau WebP. Maks. 1 MB setelah diedit.</small>
 @error('photo_after') <p class="ops-field-error">{{ $message }}</p> @enderror
                                         </div>
                                     </div>

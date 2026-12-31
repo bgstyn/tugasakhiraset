@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 
 class RfidController extends Controller
 {
@@ -50,7 +51,7 @@ class RfidController extends Controller
         $validator = Validator::make($request->all(), [
             'rfid_uid' => 'nullable|string',
             'asset_id' => 'nullable|required_without:rfid_uid|string',
-            'status' => 'nullable|in:standby,digunakan,maintenance,rusak,fraud,write_off',
+            'status' => ['nullable', Rule::in(array_keys(Asset::STATUS_LABELS))],
             'building' => 'nullable|string|max:100',
             'floor' => 'nullable|string|max:50',
             'room' => 'nullable|string|max:100',

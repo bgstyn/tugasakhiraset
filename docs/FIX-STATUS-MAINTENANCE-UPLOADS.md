@@ -41,11 +41,11 @@ Pembuatan aset baru mempertahankan perilaku sebelumnya. Aturan baru di atas meng
 
 Semua delapan input berkas manusia sudah diperiksa: foto tambah/edit aset; foto laporan tiket publik; foto sebelum/sesudah logbook manual; foto sebelum/sesudah penyelesaian tiket; lampiran persetujuan.
 
-- Gambar JPEG/PNG/WebP maksimal 5 MB per berkas. Lampiran persetujuan juga menerima PDF.
+- Foto JPEG/PNG/WebP dipotong dan dikompresi di browser menjadi JPEG maksimal 1 MB per foto. Laravel tetap memvalidasi batas 1 MB. Lampiran persetujuan juga menerima PDF maksimal 5 MB.
 - `PublicUploads` menyimpan nama acak pada disk public Laravel: `assets`, `tickets`, `maintenance`, `approvals`. URL `storage/...`; lampiran persetujuan tetap menggunakan path relatif disk sesuai format lama.
 - Foto, data utama dan audit menjadi satu operasi: kegagalan mengembalikan transaksi DB dan membersihkan berkas baru. Foto lama tidak dihapus saat edit gagal/berhasil sehingga backup/audit tetap aman. File lama `public/uploads/...` tetap dilayani; tidak dipindahkan massal.
 - Gagal menulis berkas menghasilkan error kolom. Form modal yang gagal validasi dibuka kembali dengan teks semula; berkas harus dipilih ulang sesuai perilaku browser. Validasi menolak ekstensi/isi yang salah.
-- Batas Nginx/PHP sebelumnya dipertahankan: request minimal 16 MB dan 5 MB per file, cukup untuk dua foto 5 MB. `scripts/configure-upload-limits.py` tetap membackup dan hanya mengubah konfigurasi situs yang cocok.
+- Batas Nginx/PHP sebelumnya dipertahankan: request minimal 16 MB dan 5 MB per file, cukup untuk dua foto 1 MB atau satu PDF 5 MB. `scripts/configure-upload-limits.py` tetap membackup dan hanya mengubah konfigurasi situs yang cocok.
 
 Scrollbar seluruh halaman, tabel, textarea dan modal memakai warna tema, thumb tanpa radius, 6 px di Chromium; sidebar 3 px. Firefox menggunakan ukuran `thin` karena tidak mendukung ukuran piksel WebKit. Panel status juga mengikuti warna tema.
 

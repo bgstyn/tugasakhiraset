@@ -2,6 +2,7 @@ import './bootstrap';
 import './theme';
 import './notifications';
 import './asset-form';
+import './photo-editor';
 
 const sidebar = document.getElementById('app-sidebar');
 if (sidebar) import('./navigation');
